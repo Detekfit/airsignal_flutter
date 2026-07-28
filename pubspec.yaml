@@ -3,7 +3,7 @@ description: >
   Production Flutter SDK for self-hosted Airsignal push notifications.
   OneSignal-like DX: thin Dart facade; native plugin owns FCM/APNs, HTTP,
   and persistence. Host apps do not need firebase_messaging or firebase_core.
-version: 0.3.2
+version: 0.3.3
 homepage: https://github.com/Detekfit/airsignal_flutter
 repository: https://github.com/Detekfit/airsignal_flutter
 issue_tracker: https://github.com/Detekfit/airsignal_flutter/issues

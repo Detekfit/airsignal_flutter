@@ -1,17 +1,18 @@
 # Airsignal Flutter Example
 
-## Configure env
+## Configure
 
-Edit `example/.env.example` (this file is the Flutter **asset** used by the example):
+Edit `example/.env.example`:
 
 ```env
 AIRSIGNAL_APP_ID=app_your_id_here
-AIRSIGNAL_API_BASE_URL=https://airsignal.example.com
+# Optional — defaults to api.airsignal.dev
+# AIRSIGNAL_API_DOMAIN=api.airsignal.dev
 ```
 
 - `appId` is a **public** client id from the Airsignal dashboard.
 - **Never** put `nsk_...` REST keys in the example app.
-- Do **not** list a gitignored `.env` under `flutter: assets:` — CI fails with `asset_does_not_exist`.
+- Do **not** list a gitignored `.env` under `flutter: assets:`.
 
 ## Run
 
@@ -19,11 +20,8 @@ AIRSIGNAL_API_BASE_URL=https://airsignal.example.com
 flutter run
 ```
 
-No `google-services.json` and no `firebase_messaging` — native loads FCM config from Airsignal `GET /v1/config/firebase`.
-
-## Identity
-
 ```dart
-await Airsignal.user.setExternalId('user_123'); // link externalId → current subscriberId
-await Airsignal.optOut(); // push soft-unsubscribe only; keeps externalId
+await Airsignal.initialize(appId: 'app_...'); // uses https://api.airsignal.dev
+await Airsignal.user.setExternalId('user_123');
+await Airsignal.optOut();
 ```

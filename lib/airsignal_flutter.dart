@@ -4,10 +4,7 @@
 /// Airsignal `/v1` HTTP (camelCase), persistence, sessions, and engagement.
 ///
 /// ```dart
-/// await Airsignal.initialize(
-///   appId: 'app_...',
-///   apiBaseUrl: 'https://airsignal.example.com',
-/// );
+/// await Airsignal.initialize(appId: 'app_...');
 /// ```
 library;
 

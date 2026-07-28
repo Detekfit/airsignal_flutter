@@ -7,7 +7,7 @@ Thanks for helping improve the Flutter SDK for self-hosted Airsignal.
 1. **Host DX** — apps depend only on `airsignal_flutter` (no host `firebase_messaging`, no `google-services.json`).
 2. **Thin Dart** — Dart is facade + MethodChannel only. Register / sessions / heartbeat / engagement / FCM bootstrap / HTTP live in **native**.
 3. **Dart pubspec** — only `flutter` (no `http`, prefs, device_info, etc.).
-4. **Self-hosted** — `initialize` always requires `appId` **and** `apiBaseUrl` (passed to native).
+4. **API host** — `initialize` requires `appId`; optional `apiDomain` defaults to `api.airsignal.dev`.
 5. **camelCase only** — JSON bodies use camelCase (`externalId`, `fcmToken`, `pushEnabled`, `notifyNotificationId`, …).
 6. **No REST keys in clients** — never ship `nsk_...`.
 7. **Soft unsubscribe only** — no hard-delete APIs; prefer `?pushOnly=true` for push opt-out.

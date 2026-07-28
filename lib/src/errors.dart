@@ -26,7 +26,7 @@ class AirsignalNotInitializedException extends AirsignalException {
   /// Creates a not-initialized exception.
   const AirsignalNotInitializedException()
       : super(
-          'Airsignal is not initialized. Call Airsignal.initialize(appId:, apiBaseUrl:) first.',
+          'Airsignal is not initialized. Call Airsignal.initialize(appId:) first.',
         );
 }
 

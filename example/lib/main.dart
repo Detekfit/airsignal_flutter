@@ -10,12 +10,13 @@ Future<void> main() async {
   await dotenv.load(fileName: '.env.example');
 
   final appId = dotenv.env['AIRSIGNAL_APP_ID']?.trim() ?? '';
-  final apiBaseUrl = dotenv.env['AIRSIGNAL_API_BASE_URL']?.trim() ?? '';
+  final apiDomain = dotenv.env['AIRSIGNAL_API_DOMAIN']?.trim();
 
-  if (appId.isEmpty || appId.contains('your_id') || apiBaseUrl.isEmpty || apiBaseUrl.contains('airsignal.example.com')) {
+  if (appId.isEmpty || appId.contains('your_id')) {
     throw StateError(
-      'Edit example/.env.example (or CI secrets) and set AIRSIGNAL_APP_ID + '
-      'AIRSIGNAL_API_BASE_URL (public appId only — never nsk_ keys).',
+      'Edit example/.env.example and set AIRSIGNAL_APP_ID '
+      '(public appId only — never nsk_ keys). '
+      'Optional: AIRSIGNAL_API_DOMAIN (defaults to api.airsignal.dev).',
     );
   }
 
@@ -30,32 +31,33 @@ Future<void> main() async {
     debugPrint('Airsignal foreground: ${event.notification.body}');
   });
 
-  await Airsignal.initialize(appId: appId, apiBaseUrl: apiBaseUrl);
+  await Airsignal.initialize(
+    appId: appId,
+    apiDomain: (apiDomain == null || apiDomain.isEmpty) ? null : apiDomain,
+  );
 
-  runApp(AirsignalExampleApp(appId: appId, apiBaseUrl: apiBaseUrl));
+  runApp(AirsignalExampleApp(appId: appId));
 }
 
 class AirsignalExampleApp extends StatelessWidget {
-  const AirsignalExampleApp({super.key, required this.appId, required this.apiBaseUrl});
+  const AirsignalExampleApp({super.key, required this.appId});
 
   final String appId;
-  final String apiBaseUrl;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Airsignal Flutter Example',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)), useMaterial3: true),
-      home: HomePage(appId: appId, apiBaseUrl: apiBaseUrl),
+      home: HomePage(appId: appId),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.appId, required this.apiBaseUrl});
+  const HomePage({super.key, required this.appId});
 
   final String appId;
-  final String apiBaseUrl;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -98,9 +100,10 @@ class _HomePageState extends State<HomePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Self-hosted Airsignal example', style: Theme.of(context).textTheme.titleLarge),
+          Text('Airsignal example', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('apiBaseUrl: ${widget.apiBaseUrl}'),
+          Text('apiDomain: ${Airsignal.apiDomain ?? '—'}'),
+          Text('apiBaseUrl: ${Airsignal.apiBaseUrl ?? '—'}'),
           Text('appId: ${widget.appId}'),
           Text('subscriberId: ${sub.subscriberId ?? '—'}'),
           Text('push token: ${sub.token == null || sub.token!.isEmpty ? '— (missing — Sync FCM in Airsignal Settings, then Request permission)' : '${sub.token!.substring(0, 16)}…'}'),

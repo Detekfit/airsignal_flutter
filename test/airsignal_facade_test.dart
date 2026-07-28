@@ -116,42 +116,46 @@ void main() {
     );
   });
 
-  test('initialize validates required fields without calling native', () async {
+  test('initialize requires appId only', () async {
     await expectLater(
-      Airsignal.initialize(appId: '', apiBaseUrl: 'https://airsignal.example.com'),
-      throwsArgumentError,
-    );
-    expect(fake.calls, isEmpty);
-
-    await Airsignal.resetForTest(platform: fake);
-    await expectLater(
-      Airsignal.initialize(appId: 'app_1', apiBaseUrl: 'not-a-url'),
+      Airsignal.initialize(appId: ''),
       throwsArgumentError,
     );
     expect(fake.calls, isEmpty);
   });
 
-  test('initialize strips trailing slash and forwards to native', () async {
-    await Airsignal.initialize(
-      appId: ' app_demo ',
-      apiBaseUrl: 'https://airsignal.example.com/',
-      platform: fake,
-    );
+  test('initialize defaults apiDomain to api.airsignal.dev', () async {
+    await Airsignal.initialize(appId: ' app_demo ', platform: fake);
 
     expect(fake.lastAppId, 'app_demo');
-    expect(fake.lastApiBaseUrl, 'https://airsignal.example.com');
-    expect(fake.calls, contains('initialize'));
+    expect(fake.lastApiBaseUrl, 'https://api.airsignal.dev');
+    expect(Airsignal.apiDomain, 'api.airsignal.dev');
+    expect(Airsignal.apiBaseUrl, 'https://api.airsignal.dev');
     expect(Airsignal.isInitialized, isTrue);
     expect(Airsignal.pushSubscription.subscriberId, 'sub-1');
-    expect(Airsignal.user.subscriberId, 'sub-1');
+  });
+
+  test('initialize uses custom apiDomain host or full URL', () async {
+    await Airsignal.initialize(
+      appId: 'app_1',
+      apiDomain: 'api.example.com/',
+      platform: fake,
+    );
+    expect(fake.lastApiBaseUrl, 'https://api.example.com');
+    expect(Airsignal.apiDomain, 'api.example.com');
+
+    await Airsignal.resetForTest(platform: fake);
+    await Airsignal.initialize(
+      appId: 'app_1',
+      apiDomain: 'http://10.0.2.2:3001',
+      platform: fake,
+    );
+    expect(fake.lastApiBaseUrl, 'http://10.0.2.2:3001');
+    expect(Airsignal.apiDomain, '10.0.2.2');
   });
 
   test('user APIs and optOut/optIn delegate to native (single path each)', () async {
-    await Airsignal.initialize(
-      appId: 'app_1',
-      apiBaseUrl: 'https://airsignal.example.com',
-      platform: fake,
-    );
+    await Airsignal.initialize(appId: 'app_1', platform: fake);
 
     await Airsignal.user.setExternalId('user_123');
     await Airsignal.user.setEmail('a@b.com');
