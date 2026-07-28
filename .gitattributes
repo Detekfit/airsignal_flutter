@@ -1,0 +1,10 @@
+# Normalize text for cross-platform CI (Linux dart format / gradlew).
+* text=auto eol=lf
+*.dart text eol=lf
+*.kt text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

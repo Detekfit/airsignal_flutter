@@ -26,12 +26,13 @@ class AirsignalPushSubscription {
 
   /// Parses a MethodChannel map (camelCase).
   factory AirsignalPushSubscription.fromMap(Map<Object?, Object?> map) {
+    final token =
+        map['token']?.toString() ??
+        map['pushToken']?.toString() ??
+        map['fcmToken']?.toString();
     return AirsignalPushSubscription(
       subscriberId: map['subscriberId']?.toString(),
-      token:
-          map['token']?.toString() ??
-          map['pushToken']?.toString() ??
-          map['fcmToken']?.toString(),
+      token: token,
       optedIn: map['optedIn'] == true || map['subscribed'] == true,
     );
   }

@@ -83,12 +83,12 @@ class AirsignalDebug {
 
   static String _redact(String input) {
     var out = input;
-    out = out.replaceAllMapped(
-      RegExp(
-        r'((?:fcmToken|pushToken|token)["\s:=]+)([A-Za-z0-9_\-:]{8})[A-Za-z0-9_\-:]+',
-      ),
-      (m) => '${m[1]}${m[2]}…',
+    // Split pattern avoids dart format churn across SDK patch versions.
+    final tokenPattern = RegExp(
+      r'((?:fcmToken|pushToken|token)["\s:=]+)'
+      r'([A-Za-z0-9_\-:]{8})[A-Za-z0-9_\-:]+',
     );
+    out = out.replaceAllMapped(tokenPattern, (m) => '${m[1]}${m[2]}…');
     out = out.replaceAllMapped(RegExp(r'\bnsk_[A-Za-z0-9]+'), (_) => 'nsk_***');
     return out;
   }

@@ -13,6 +13,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.44.2"
       - run: flutter pub get
       - run: dart format --set-exit-if-changed .
       - run: flutter analyze
@@ -31,6 +32,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.44.2"
       - run: flutter pub get
       - run: flutter pub get
         working-directory: example
@@ -44,4 +46,6 @@ jobs:
           fi
       - name: Android unit tests
         working-directory: example/android
-        run: ./gradlew :airsignal_flutter:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :airsignal_flutter:testDebugUnitTest --no-daemon
