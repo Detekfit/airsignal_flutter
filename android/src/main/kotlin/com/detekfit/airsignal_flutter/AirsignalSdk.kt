@@ -90,11 +90,20 @@ internal class AirsignalSdk private constructor(
         logLevel = level
     }
 
-    fun login(externalId: String) {
+    /**
+     * Link [externalId] to the current device subscriber.
+     * Does **not** flip pushEnabled — identity only.
+     * Upsert always resends subscriberId + subscriptionId.
+     */
+    fun setExternalId(externalId: String) {
         storage.externalId = externalId
-        storage.explicitlyOptedOut = false
-        storage.pushEnabled = true
-        fetchTokenAndSync()
+        if (!storage.fcmToken.isNullOrBlank()) {
+            syncSubscription()
+        } else {
+            // Still try register path so token+identity land together when ready.
+            fetchTokenAndSync()
+        }
+        emitSubscription()
     }
 
     fun logout() {

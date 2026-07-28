@@ -125,14 +125,14 @@ class AirsignalFlutterPlugin :
                 result.success(pending)
             }
 
-            "login" -> {
+            "setExternalId" -> {
                 val externalId = call.argument<String>("externalId")?.trim().orEmpty()
                 if (externalId.isEmpty()) {
                     result.error("invalid_args", "externalId is required", null)
                     return
                 }
                 bg.execute {
-                    sdk.login(externalId)
+                    sdk.setExternalId(externalId)
                     mainHandler.post { result.success(null) }
                 }
             }

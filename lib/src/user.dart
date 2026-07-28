@@ -38,7 +38,7 @@ class AirsignalUser {
   /// Public Airsignal subscriber UUID (send targeting / dashboard).
   String? get subscriberId => _subscriberId();
 
-  /// Last known external user id (cached after login; kept across logout).
+  /// Last known external user id (cached after [setExternalId]; kept across logout).
   String? get externalId => _externalId;
 
   /// Last known email (cached).
@@ -50,14 +50,22 @@ class AirsignalUser {
   /// Last known phone (cached; collect now, SMS send later).
   String? get phone => _phone;
 
-  /// Sets [externalId] on the same subscriber and enables push.
-  Future<void> login(String externalId) async {
+  /// Links [externalId] to the **current** device subscriber.
+  ///
+  /// Does **not** change push opt-in. Native upsert always includes persisted
+  /// `subscriberId` + internal `subscriptionId` (+ `fcmToken` when known) so the
+  /// server can resolve identity without treating [externalId] as the only key.
+  ///
+  /// ```dart
+  /// await Airsignal.user.setExternalId('user_123');
+  /// ```
+  Future<void> setExternalId(String id) async {
     _ensureInitialized();
-    final trimmed = externalId.trim();
+    final trimmed = id.trim();
     if (trimmed.isEmpty) {
-      throw ArgumentError.value(externalId, 'externalId', 'must be non-empty');
+      throw ArgumentError.value(id, 'id', 'must be non-empty');
     }
-    await _platform().login(trimmed);
+    await _platform().setExternalId(trimmed);
     _externalId = trimmed;
   }
 

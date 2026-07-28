@@ -23,5 +23,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # Only commit .env.example — local `.env` is gitignored and must not be listed
+    # here or CI fails with asset_does_not_exist.
     - .env.example
-    - .env

@@ -23,7 +23,8 @@ class _FakePlatform extends AirsignalPlatform {
   }
 
   @override
-  Future<void> login(String externalId) async => calls.add('login:$externalId');
+  Future<void> setExternalId(String externalId) async =>
+      calls.add('setExternalId:$externalId');
 
   @override
   Future<void> logout() async => calls.add('logout');
@@ -115,7 +116,7 @@ void main() {
 
   test('APIs throw before initialize', () {
     expect(
-      () => Airsignal.login('user'),
+      () => Airsignal.setExternalId('user'),
       throwsA(isA<AirsignalNotInitializedException>()),
     );
   });
@@ -150,14 +151,14 @@ void main() {
     expect(Airsignal.user.subscriberId, 'sub-1');
   });
 
-  test('login/logout/permission/profile/tags/aliases delegate to native', () async {
+  test('setExternalId/logout/permission/profile/tags/aliases delegate to native', () async {
     await Airsignal.initialize(
       appId: 'app_1',
       apiBaseUrl: 'https://airsignal.example.com',
       platform: fake,
     );
 
-    await Airsignal.login('user_123');
+    await Airsignal.setExternalId('user_123');
     await Airsignal.user.setEmail('a@b.com');
     await Airsignal.user.setName('Ami');
     await Airsignal.user.setPhone('+8801');
@@ -174,7 +175,7 @@ void main() {
     expect(
       fake.calls,
       containsAll(<String>[
-        'login:user_123',
+        'setExternalId:user_123',
         'setEmail:a@b.com',
         'setName:Ami',
         'setPhone:+8801',

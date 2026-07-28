@@ -63,8 +63,8 @@ await Airsignal.notifications.requestPermission(true);
 // granted → native registers FCM token with pushEnabled: true
 // denied  → soft-unsubscribe push only (?pushOnly=true)
 
-await Airsignal.login('user_123');
-// same subscriberId + externalId; pushEnabled: true
+await Airsignal.setExternalId('user_123');
+// links externalId to the current subscriberId (identity — not auth)
 
 await Airsignal.user.addTag(key: 'plan', value: 'pro');
 await Airsignal.user.addTags({'plan': 'pro', 'cohort': 'beta'});
@@ -119,7 +119,7 @@ Android-first. The iOS plugin exposes the same MethodChannel methods as a stub s
 
 ```dart
 Airsignal.initialize(appId:, apiBaseUrl:)
-Airsignal.login / Airsignal.logout
+Airsignal.setExternalId(id) / Airsignal.logout
 Airsignal.user.subscriberId / externalId
 Airsignal.user.setEmail / setName / setPhone
 Airsignal.user.addTag(key: 'plan', value: 'pro') | addTags({'a': 'b'}) | addTags(['vip'])

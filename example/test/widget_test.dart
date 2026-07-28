@@ -10,6 +10,6 @@ void main() {
       ),
     );
     expect(find.text('Airsignal Flutter'), findsOneWidget);
-    expect(find.text('Request permission'), findsOneWidget);
+    expect(find.text('1. Request permission (gets FCM token)'), findsOneWidget);
   });
 }

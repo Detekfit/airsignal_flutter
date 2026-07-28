@@ -35,9 +35,8 @@ public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
       apiBaseUrl = args["apiBaseUrl"] as? String
       // APNs + HTTP collect not implemented in stub.
       result(nil)
-    case "login":
+    case "setExternalId":
       externalId = args["externalId"] as? String
-      optedIn = true
       result(nil)
     case "logout":
       optedIn = false

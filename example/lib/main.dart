@@ -5,18 +5,16 @@ import 'package:airsignal_flutter/airsignal_flutter.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {
-    await dotenv.load(fileName: '.env.example');
-  }
+  // Only `.env.example` is a Flutter asset (`.env` is gitignored and must not
+  // be listed in pubspec assets — CI would fail with asset_does_not_exist).
+  await dotenv.load(fileName: '.env.example');
 
   final appId = dotenv.env['AIRSIGNAL_APP_ID']?.trim() ?? '';
   final apiBaseUrl = dotenv.env['AIRSIGNAL_API_BASE_URL']?.trim() ?? '';
 
   if (appId.isEmpty || appId.contains('your_id') || apiBaseUrl.isEmpty || apiBaseUrl.contains('airsignal.example.com')) {
     throw StateError(
-      'Copy example/.env.example → example/.env and set AIRSIGNAL_APP_ID + '
+      'Edit example/.env.example (or CI secrets) and set AIRSIGNAL_APP_ID + '
       'AIRSIGNAL_API_BASE_URL (public appId only — never nsk_ keys).',
     );
   }
@@ -124,16 +122,16 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 8),
           FilledButton.tonal(
-            onPressed: () => _run('login', () async {
-              await Airsignal.login(_externalIdController.text);
+            onPressed: () => _run('setExternalId', () async {
+              await Airsignal.setExternalId(_externalIdController.text);
               await Future<void>.delayed(const Duration(seconds: 2));
             }),
-            child: const Text('2. Login (register with token)'),
+            child: const Text('2. setExternalId (link identity)'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: () => _run('logout', Airsignal.logout),
-            child: const Text('Logout (unsubscribe)'),
+            child: const Text('Logout (push soft-unsubscribe)'),
           ),
           const SizedBox(height: 16),
           TextField(
