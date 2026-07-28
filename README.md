@@ -65,19 +65,6 @@ API host is always `https://api.airsignal.dev`.
 
 Call `event.preventDefault()` **synchronously** in the foreground listener to suppress the tray when it would otherwise show.
 
-## Identity
-
-| ID | Visibility | Use |
-| -- | ---------- | --- |
-| `subscriberId` | Public (`Airsignal.user.subscriberId`) | Send targeting |
-| `externalId` | Public (optional) | Your app user id |
-| Device UUID | Internal only | Not exposed to host apps |
-
-## Security
-
-- Flutter SDK → Airsignal: public **`appId`** only
-- Dashboard / backend send APIs: project REST key `nsk_...` — **never** ship in the app
-
 ## License
 
 Modified MIT — see [LICENSE](LICENSE).

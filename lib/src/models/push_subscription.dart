@@ -28,7 +28,8 @@ class AirsignalPushSubscription {
   factory AirsignalPushSubscription.fromMap(Map<Object?, Object?> map) {
     return AirsignalPushSubscription(
       subscriberId: map['subscriberId']?.toString(),
-      token: map['token']?.toString() ??
+      token:
+          map['token']?.toString() ??
           map['pushToken']?.toString() ??
           map['fcmToken']?.toString(),
       optedIn: map['optedIn'] == true || map['subscribed'] == true,
