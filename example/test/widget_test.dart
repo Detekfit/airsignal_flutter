@@ -3,10 +3,8 @@ import 'package:airsignal_flutter_example/main.dart';
 
 void main() {
   testWidgets('renders Airsignal example home', (tester) async {
-    await tester.pumpWidget(
-      const AirsignalExampleApp(appId: 'app_test'),
-    );
+    await tester.pumpWidget(const AirsignalExampleApp(appId: 'app_test'));
     expect(find.text('Airsignal Flutter'), findsOneWidget);
-    expect(find.text('1. Request permission (gets FCM token)'), findsOneWidget);
+    expect(find.text('1. Request permission'), findsOneWidget);
   });
 }

@@ -1,25 +1,36 @@
 package com.detekfit.airsignal_flutter
 
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
 import kotlin.test.Test
-import org.mockito.Mockito
-import org.mockito.Mockito.mock
-import org.mockito.Mockito.verify
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 internal class AirsignalFlutterPluginTest {
     @Test
-    fun onMethodCall_getPlatformVersion_returnsExpectedValue() {
-        val plugin = AirsignalFlutterPlugin()
+    fun sanitizeForChannel_keepsPrimitives() {
+        assertEquals("hello", AirsignalFlutterPlugin.sanitizeForChannel("hello"))
+        assertEquals(3, AirsignalFlutterPlugin.sanitizeForChannel(3))
+        assertEquals(true, AirsignalFlutterPlugin.sanitizeForChannel(true))
+    }
 
-        val call = MethodCall("getPlatformVersion", null)
-        val mockResult: MethodChannel.Result = mock(MethodChannel.Result::class.java)
-        plugin.onMethodCall(call, mockResult)
+    @Test
+    fun isPlatformOrReservedDataKey_stripsFcmAndReserved() {
+        assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("google.message_id"))
+        assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("notifyNotificationId"))
+        assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("title"))
+        assertFalse(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("plan"))
+    }
 
-        verify(mockResult).success(
-            Mockito.argThat { value: Any? ->
-                value is String && value.startsWith("Android ")
-            },
-        )
+    @Test
+    fun extractHostAdditionalData_keepsCustomOnly() {
+        val source =
+            mapOf<String, Any?>(
+                "title" to "Hello",
+                "notifyNotificationId" to "n1",
+                "plan" to "pro",
+                "google.message_id" to "m1",
+            )
+        val data = AirsignalFlutterPlugin.extractHostAdditionalData(source)
+        assertEquals(mapOf("plan" to "pro"), data)
     }
 }

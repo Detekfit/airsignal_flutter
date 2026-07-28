@@ -4,10 +4,10 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'airsignal_flutter'
-  s.version          = '0.2.0'
-  s.summary          = 'Airsignal Flutter SDK for self-hosted push notifications.'
+  s.version          = '0.4.0'
+  s.summary          = 'Airsignal Flutter SDK for push notifications.'
   s.description      = <<-DESC
-Production Flutter SDK for self-hosted Airsignal (OneSignal-like FCM receive path).
+Flutter SDK for Airsignal push (Android today; iOS stub for a future release).
                        DESC
   s.homepage         = 'https://github.com/Detekfit/airsignal_flutter'
   s.license          = { :file => '../LICENSE' }

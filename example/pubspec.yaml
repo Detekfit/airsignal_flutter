@@ -23,6 +23,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # Only commit .env.example — local `.env` is gitignored and must not be listed
-    # here or CI fails with asset_does_not_exist.
+    # Prefer `.env` locally; CI copies `.env.example` → `.env` before build.
+    # Only ship the example template as a package asset.
     - .env.example

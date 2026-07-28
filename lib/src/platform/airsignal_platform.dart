@@ -13,10 +13,13 @@ abstract class AirsignalPlatform {
   /// Default bridge used by the SDK (swap in tests).
   static AirsignalPlatform instance = MethodChannelAirsignalPlatform();
 
-  /// Starts native SDK: FCM/APNs + Airsignal collect sync.
+  /// Starts native SDK: push delivery + Airsignal collect sync (Android).
   Future<void> initialize({
     required String appId,
     required String apiBaseUrl,
+    AirsignalLogLevel? logLevel,
+    bool showNotificationOnForeground = false,
+    bool openLaunchUrlAutomatically = true,
   }) {
     throw UnimplementedError('initialize() has not been implemented.');
   }
@@ -99,26 +102,29 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('setLogLevel() has not been implemented.');
   }
 
-  /// App resumed — native session start + heartbeat.
+  /// App resumed — native owns session boundary (30s grace) + heartbeat.
   Future<void> appResumed() {
     throw UnimplementedError('appResumed() has not been implemented.');
   }
 
-  /// App paused — native session end with duration.
+  /// App paused — native ends the active session (duration computed on-device).
   Future<void> appPaused() {
     throw UnimplementedError('appPaused() has not been implemented.');
   }
 
   /// Returns a notification that launched the app (cold start), if any.
   Future<AirsignalNotification?> getLaunchNotification() {
-    throw UnimplementedError('getLaunchNotification() has not been implemented.');
+    throw UnimplementedError(
+      'getLaunchNotification() has not been implemented.',
+    );
   }
 
   /// Registers handlers for native → Dart push events.
   void setEventHandlers({
     void Function(AirsignalClickEvent event)? onClick,
     void Function(AirsignalForegroundWillDisplayEvent event)? onForeground,
-    void Function(AirsignalPushSubscription subscription)? onSubscriptionChanged,
+    void Function(AirsignalPushSubscription subscription)?
+    onSubscriptionChanged,
   }) {
     throw UnimplementedError('setEventHandlers() has not been implemented.');
   }
@@ -128,8 +134,9 @@ abstract class AirsignalPlatform {
 class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   /// Creates the channel bridge.
   MethodChannelAirsignalPlatform({MethodChannel? methodChannel})
-      : _channel = methodChannel ??
-            const MethodChannel('com.detekfit.airsignal_flutter/methods');
+    : _channel =
+          methodChannel ??
+          const MethodChannel('com.detekfit.airsignal_flutter/methods');
 
   final MethodChannel _channel;
 
@@ -151,7 +158,9 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
       case 'onNotificationClick':
         final args = _asMap(call.arguments);
         _onClick?.call(
-          AirsignalClickEvent(notification: AirsignalNotification.fromMap(args)),
+          AirsignalClickEvent(
+            notification: AirsignalNotification.fromMap(args),
+          ),
         );
         return null;
       case 'onForegroundWillDisplay':
@@ -193,12 +202,18 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   Future<void> initialize({
     required String appId,
     required String apiBaseUrl,
+    AirsignalLogLevel? logLevel,
+    bool showNotificationOnForeground = false,
+    bool openLaunchUrlAutomatically = true,
   }) async {
     _ensureHandler();
     await _invoke<void>('initialize', <String, dynamic>{
       'appId': appId,
       'apiBaseUrl': apiBaseUrl,
       'sdkVersion': airsignalSdkVersion,
+      'logLevel': (logLevel ?? AirsignalDebug.instance.logLevel).name,
+      'showNotificationOnForeground': showNotificationOnForeground,
+      'openLaunchUrlAutomatically': openLaunchUrlAutomatically,
     });
   }
 
@@ -211,10 +226,9 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
 
   @override
   Future<bool> requestPermission({bool fallbackToSettings = true}) async {
-    final result = await _invoke<bool>(
-      'requestPermission',
-      <String, dynamic>{'fallbackToSettings': fallbackToSettings},
-    );
+    final result = await _invoke<bool>('requestPermission', <String, dynamic>{
+      'fallbackToSettings': fallbackToSettings,
+    });
     return result ?? false;
   }
 
@@ -284,9 +298,7 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
 
   @override
   Future<void> setLogLevel(AirsignalLogLevel level) async {
-    await _invoke<void>('setLogLevel', <String, dynamic>{
-      'level': level.name,
-    });
+    await _invoke<void>('setLogLevel', <String, dynamic>{'level': level.name});
   }
 
   @override
@@ -312,7 +324,8 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   void setEventHandlers({
     void Function(AirsignalClickEvent event)? onClick,
     void Function(AirsignalForegroundWillDisplayEvent event)? onForeground,
-    void Function(AirsignalPushSubscription subscription)? onSubscriptionChanged,
+    void Function(AirsignalPushSubscription subscription)?
+    onSubscriptionChanged,
   }) {
     _ensureHandler();
     _onClick = onClick;
@@ -327,4 +340,3 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
     return <Object?, Object?>{};
   }
 }
-

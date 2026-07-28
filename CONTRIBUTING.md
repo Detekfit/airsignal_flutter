@@ -1,18 +1,21 @@
 # Contributing to airsignal_flutter
 
-Thanks for helping improve the Flutter SDK for self-hosted Airsignal.
+Thanks for helping improve the Flutter SDK for Airsignal.
 
 ## Principles
 
-1. **Host DX** — apps depend only on `airsignal_flutter` (no host `firebase_messaging`, no `google-services.json`).
-2. **Thin Dart** — Dart is facade + MethodChannel only. Register / sessions / heartbeat / engagement / FCM bootstrap / HTTP live in **native**.
+1. **Host DX** — apps depend only on `airsignal_flutter`.
+2. **Thin Dart** — Dart is facade + MethodChannel only. Register / sessions / heartbeat / engagement / push bootstrap / HTTP live in **native**.
 3. **Dart pubspec** — only `flutter` (no `http`, prefs, device_info, etc.).
-4. **API host** — `initialize` requires `appId`; optional `apiDomain` defaults to `api.airsignal.dev`.
-5. **camelCase only** — JSON bodies use camelCase (`externalId`, `fcmToken`, `pushEnabled`, `notifyNotificationId`, …).
+4. **Fixed API host** — `initialize` requires `appId` only; the SDK always uses `https://api.airsignal.dev`.
+5. **camelCase only** — JSON bodies use camelCase (`externalId`, `pushEnabled`, `notifyNotificationId`, …).
 6. **No REST keys in clients** — never ship `nsk_...`.
 7. **Soft unsubscribe only** — no hard-delete APIs; prefer `?pushOnly=true` for push opt-out.
 8. **Hide device UUID** — persist `subscriptionId` privately; expose only `subscriberId` to host apps.
-9. **Stable wire protocol** — do **not** rename `X-Notify-App-Id`, `nsk_...`, `/v1` paths, or camelCase fields such as `notifyNotificationId`.
+9. **Stable wire protocol** — coordinate backend before renaming `X-Notify-App-Id`, `/v1` paths, or camelCase fields such as `notifyNotificationId` / `pushToken`.
+10. **Android-first** — ship and test Android thoroughly; iOS is a future milestone (keep the MethodChannel contract stable).
+11. **Airsignal branding** — public names and docs say Airsignal/push; Google Messaging may remain as Android transport only.
+12. **Service-locked open source** — Modified MIT (see `LICENSE`): public contributions welcome; substantial use only with Airsignal services. See `AGENTS.md`.
 
 ## Development setup
 
@@ -29,9 +32,9 @@ flutter test
 |---|---|
 | `lib/src/airsignal.dart` | Public facade (thin) |
 | `lib/src/platform/` | MethodChannel bridge |
-| `android/.../AirsignalSdk.kt` | Native coordinator (HTTP, storage, FCM sync) |
+| `android/.../AirsignalSdk.kt` | Native coordinator (HTTP, storage, push sync) |
 | `android/.../AirsignalApiClient.kt` | Collect + engagement: subscribers, tags, aliases, sessions, heartbeat, events |
-| `ios/` | Stub / future APNs + HTTP |
+| `ios/` | Stub / future iOS push + HTTP |
 | `test/` | Dart facade unit tests |
 | `example/` | Runnable sample |
 
@@ -42,10 +45,13 @@ flutter test
 - Run `flutter analyze` and `flutter test` before opening a PR.
 - Update `CHANGELOG.md` when behavior changes.
 
-## Adding iOS / APNs
+## Adding iOS
 
-Implement the same MethodChannel contract as Android (`initialize`, `login`, `requestPermission`, `getPushSubscription`, `appResumed`, …) and keep JSON camelCase + App-ID auth.
+Implement the same MethodChannel contract as Android (`initialize`, `setExternalId`, `requestPermission`, `getPushSubscription`, `appResumed`, …) and keep JSON camelCase + App-ID auth. Until then, iOS methods should surface clear “not implemented” errors for mutating APIs rather than silent success.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions are licensed under the same
+**Modified MIT** terms as this project (see [LICENSE](LICENSE)): free use and
+contribution, with the condition that substantial portions may only be used in
+connection with Airsignal services (Detekfit).

@@ -5,19 +5,19 @@ import 'errors.dart';
 import 'models/notification_event.dart';
 import 'platform/airsignal_platform.dart';
 
-/// OneSignal-like notifications namespace.
+/// Notifications permission + click / foreground listeners.
 class AirsignalNotifications {
   /// Creates the notifications module.
   AirsignalNotifications({
-    required AirsignalPlatform Function() platform,
-    required bool Function() isInitialized,
-  })  : _platform = platform,
-        _isInitialized = isInitialized;
+    required this._platform,
+    required this._isInitialized,
+  });
 
   final AirsignalPlatform Function() _platform;
   final bool Function() _isInitialized;
 
-  final List<AirsignalClickListener> _clickListeners = <AirsignalClickListener>[];
+  final List<AirsignalClickListener> _clickListeners =
+      <AirsignalClickListener>[];
   final List<AirsignalForegroundWillDisplayListener> _foregroundListeners =
       <AirsignalForegroundWillDisplayListener>[];
 

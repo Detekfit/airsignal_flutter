@@ -3,16 +3,18 @@ library;
 
 /// Log verbosity for [Airsignal.debug].
 enum AirsignalLogLevel {
-  /// No SDK logs.
+  /// No SDK logs (including the init line).
   none,
 
   /// Errors only.
   error,
 
   /// Warnings and errors.
+  ///
+  /// **Default.** Still prints the one-line `initialized appId=…` message.
   warn,
 
-  /// Informational messages.
+  /// Operational info (push token, user sync, etc.) plus the init line.
   info,
 
   /// Verbose tracing (tokens redacted).
@@ -26,10 +28,25 @@ class AirsignalDebug {
   /// Shared debug instance used by [Airsignal.debug].
   static final AirsignalDebug instance = AirsignalDebug._();
 
+  /// Default [warn]: only the init line unless [setLogLevel] raises verbosity.
   AirsignalLogLevel logLevel = AirsignalLogLevel.warn;
 
-  /// Convenience alias matching OneSignal-style `Airsignal.debug`.
-  void setLogLevel(AirsignalLogLevel level) => logLevel = level;
+  /// Optional native forwarder (wired by [Airsignal] when a platform is ready).
+  void Function(AirsignalLogLevel level)? nativeForwarder;
+
+  /// Sets Dart + native log level (native is updated when a forwarder is attached).
+  void setLogLevel(AirsignalLogLevel level) {
+    logLevel = level;
+    nativeForwarder?.call(level);
+  }
+
+  /// One-line init summary — shown at every level except [AirsignalLogLevel.none].
+  void initialized(String message) {
+    if (logLevel == AirsignalLogLevel.none) {
+      return;
+    }
+    _emit('INFO', message);
+  }
 
   /// Logs an error when enabled.
   void error(String message) {
@@ -45,7 +62,7 @@ class AirsignalDebug {
     }
   }
 
-  /// Logs info when enabled.
+  /// Logs info when enabled ([AirsignalLogLevel.info] or higher).
   void info(String message) {
     if (logLevel.index >= AirsignalLogLevel.info.index) {
       _emit('INFO', message);
@@ -67,16 +84,13 @@ class AirsignalDebug {
   static String _redact(String input) {
     var out = input;
     out = out.replaceAllMapped(
-      RegExp(r'(fcmToken["\s:=]+)([A-Za-z0-9_\-:]{8})[A-Za-z0-9_\-:]+'),
+      RegExp(r'((?:fcmToken|pushToken|token)["\s:=]+)([A-Za-z0-9_\-:]{8})[A-Za-z0-9_\-:]+'),
       (m) => '${m[1]}${m[2]}…',
     );
-    out = out.replaceAllMapped(
-      RegExp(r'\bnsk_[A-Za-z0-9]+'),
-      (_) => 'nsk_***',
-    );
+    out = out.replaceAllMapped(RegExp(r'\bnsk_[A-Za-z0-9]+'), (_) => 'nsk_***');
     return out;
   }
 }
 
 /// Package version reported for docs / User-Agent metadata on native.
-const String airsignalSdkVersion = '0.3.3';
+const String airsignalSdkVersion = '0.4.0';

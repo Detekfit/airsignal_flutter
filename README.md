@@ -1,24 +1,18 @@
 # airsignal_flutter
 
-Production Flutter SDK for **Airsignal** — a OneSignal-like push platform (FCM-focused).
+Flutter SDK for **Airsignal** push notifications.
 
 Maintained by [Detekfit](https://github.com/Detekfit).
 
-## Architecture (OneSignal-style)
+**Android** is supported. **iOS** is not ready yet — do not rely on push there.
 
-| Layer | Responsibility |
-|---|---|
-| **Dart** | Thin facade + MethodChannel only |
-| **Android / iOS native** | FCM/APNs, HTTPS to Airsignal `/v1`, persist `subscriberId` + internal device UUID, sessions, heartbeats, engagement |
-
-Host apps depend on **only this package**. You do **not** add `firebase_messaging`, `firebase_core`, `google-services.json`, or the Google Services Gradle plugin.
+Host apps need **only this package** — Airsignal owns push setup for you.
 
 ## Install
 
 ```yaml
 dependencies:
-  airsignal_flutter: ^0.3.2
-  # Do NOT add firebase_messaging / firebase_core for receiving pushes
+  airsignal_flutter: ^0.4.0
 ```
 
 ## Quickstart
@@ -30,77 +24,63 @@ import 'package:airsignal_flutter/airsignal_flutter.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Airsignal.initialize(appId: 'app_...'); // → https://api.airsignal.dev
+  // Register listeners before initialize so cold-start opens are delivered.
+  Airsignal.notifications.addClickListener((event) {
+    // User opened a notification.
+  });
 
-  // Optional custom API host / origin:
-  // await Airsignal.initialize(appId: 'app_...', apiDomain: 'api.my-company.com');
+  Airsignal.notifications.addForegroundWillDisplayListener((event) {
+    // Push arrived while the app is open.
+  });
+
+  await Airsignal.initialize(appId: 'app_...');
 
   runApp(const MyApp());
 }
 ```
 
-| Argument | Required | Default | Purpose |
-|---|---|---|---|
-| `appId` | yes | — | Public app id from the Airsignal dashboard |
-| `apiDomain` | no | `api.airsignal.dev` | API host or full origin (`https://…`) |
-
-Resolved origin is available as `Airsignal.apiBaseUrl` (e.g. `https://api.airsignal.dev`).
-
-Optional after init:
-
 ```dart
-await Airsignal.notifications.requestPermission(true);
+await Airsignal.notifications.requestPermission();
 await Airsignal.user.setExternalId('user_123');
 await Airsignal.user.addTags({'plan': 'pro'});
-await Airsignal.user.addAliases({'facebookId': '102938'});
 await Airsignal.optOut();
 ```
 
-## IDs
+### `initialize` options
+
+| Argument | Default | Purpose |
+| -------- | ------- | ------- |
+| `appId` | required | Public app id from the Airsignal dashboard |
+| `showNotificationOnForeground` | `false` | Also show a tray banner while the app is open |
+| `openLaunchUrlAutomatically` | `true` | Open https `launchUrl` in the browser after a body click |
+
+API host is always `https://api.airsignal.dev`.
+
+### Foreground tray
+
+| App state | Dart listener | System tray |
+| --------- | ------------- | ----------- |
+| Background / killed | — | Shown |
+| Foreground | `addForegroundWillDisplayListener` | Only if `showNotificationOnForeground: true` |
+
+Call `event.preventDefault()` **synchronously** in the foreground listener to suppress the tray when it would otherwise show.
+
+## Identity
 
 | ID | Visibility | Use |
-|---|---|---|
-| `subscriberId` | **Public** (`Airsignal.user.subscriberId`) | Send targeting, dashboard |
-| Device UUID (`subscriptionId` in JSON) | **SDK-internal only** | Device uniqueness |
-| `externalId` | Public (optional) | App user id; many devices → one subscriber |
+| -- | ---------- | --- |
+| `subscriberId` | Public (`Airsignal.user.subscriberId`) | Send targeting |
+| `externalId` | Public (optional) | Your app user id |
+| Device UUID | Internal only | Not exposed to host apps |
 
 ## Security
 
-| Caller | Credential | Purpose |
-|---|---|---|
-| Flutter SDK → Airsignal | Public **`appId`** | Collect / engagement |
-| Dashboard / your backend | Project REST key `nsk_...` | **Send** only |
-
-**Never** embed `nsk_...` in release apps.
-
-## Public API overview
-
-```dart
-Airsignal.initialize(appId:, apiDomain?) // apiDomain optional → api.airsignal.dev
-Airsignal.user.setExternalId(id)
-Airsignal.user.setEmail / setName / setPhone
-Airsignal.user.addTags({'plan': 'pro'}) | addTags(['vip'])
-Airsignal.user.addAliases({'facebookId': '102938'})
-Airsignal.user.removeTags / removeAlias
-Airsignal.notifications.requestPermission
-Airsignal.notifications.addClickListener
-Airsignal.optIn / Airsignal.optOut
-Airsignal.pushSubscription
-```
-
-## HTTP contract (native)
-
-Base: `https://{apiDomain}/v1` (default `https://api.airsignal.dev/v1`)  
-Auth: `X-Notify-App-Id: {appId}` only — **never** `nsk_...`  
-Bodies: camelCase
-
-## Development
-
-```bash
-flutter analyze
-flutter test
-```
+- Flutter SDK → Airsignal: public **`appId`** only
+- Dashboard / backend send APIs: project REST key `nsk_...` — **never** ship in the app
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Modified MIT — see [LICENSE](LICENSE).
+
+You may use, modify, and contribute to this SDK, but substantial portions may
+only be used in connection with **Airsignal** services (Detekfit).

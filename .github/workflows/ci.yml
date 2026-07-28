@@ -14,5 +14,34 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      - run: dart format --set-exit-if-changed .
       - run: flutter analyze
       - run: flutter test
+      - run: flutter pub get
+        working-directory: example
+
+  android-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter pub get
+        working-directory: example
+      - name: Write local.properties
+        run: |
+          echo "flutter.sdk=$FLUTTER_ROOT" > example/android/local.properties
+          if [ -n "$ANDROID_HOME" ]; then
+            echo "sdk.dir=$ANDROID_HOME" >> example/android/local.properties
+          elif [ -n "$ANDROID_SDK_ROOT" ]; then
+            echo "sdk.dir=$ANDROID_SDK_ROOT" >> example/android/local.properties
+          fi
+      - name: Android unit tests
+        working-directory: example/android
+        run: ./gradlew :airsignal_flutter:testDebugUnitTest --no-daemon

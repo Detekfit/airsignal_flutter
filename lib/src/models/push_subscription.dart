@@ -15,7 +15,7 @@ class AirsignalPushSubscription {
   /// Public Airsignal subscriber UUID (send targeting / dashboard).
   final String? subscriberId;
 
-  /// Current push token (FCM / APNs).
+  /// Current push token.
   final String? token;
 
   /// Whether push is enabled (`pushEnabled` on the server).
@@ -28,7 +28,9 @@ class AirsignalPushSubscription {
   factory AirsignalPushSubscription.fromMap(Map<Object?, Object?> map) {
     return AirsignalPushSubscription(
       subscriberId: map['subscriberId']?.toString(),
-      token: map['token']?.toString() ?? map['fcmToken']?.toString(),
+      token: map['token']?.toString() ??
+          map['pushToken']?.toString() ??
+          map['fcmToken']?.toString(),
       optedIn: map['optedIn'] == true || map['subscribed'] == true,
     );
   }

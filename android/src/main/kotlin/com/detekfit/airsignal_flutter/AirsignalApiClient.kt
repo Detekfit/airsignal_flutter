@@ -1,6 +1,5 @@
 package com.detekfit.airsignal_flutter
 
-import android.util.Log
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -14,11 +13,11 @@ import kotlin.math.pow
 /**
  * HTTPS JSON client for Airsignal **collect + engagement** APIs (receive path only).
  *
- * Auth: `X-Notify-App-Id` only. Never sends `nsk_...` REST keys.
+ * Auth: `X-Notify-App-Id` only (stable wire header name). Never sends `nsk_...` REST keys.
  * JSON: camelCase.
  *
  * Collect:
- * - GET  /config/firebase
+ * - GET  /config/push
  * - POST /subscribers
  * - POST /subscribers/{id}/heartbeat
  * - POST /subscribers/{id}/sessions
@@ -38,11 +37,12 @@ internal class AirsignalApiClient(
 ) {
     private val v1Base = "$apiBaseUrl/v1"
 
-    fun fetchFirebaseConfig(): JSONObject {
-        return requestJson("GET", "/config/firebase", body = null, retryable = true)
+    /** Push client options for SDK bootstrap. */
+    fun fetchPushConfig(): JSONObject {
+        return requestJson("GET", "/config/push", body = null, retryable = true)
     }
 
-    /** Upsert subscriber + optional fcmToken + device. No tags/aliases here. */
+    /** Upsert subscriber + optional push token + device. No tags/aliases here. */
     fun upsertSubscriber(body: JSONObject): JSONObject {
         return requestJson("POST", "/subscribers", body, retryable = true)
     }
@@ -111,16 +111,6 @@ internal class AirsignalApiClient(
             "PUT",
             "/subscribers/$subscriberId/aliases",
             JSONObject().put("aliases", aliases),
-            retryable = true,
-            allowEmpty = true,
-        )
-    }
-
-    fun putAlias(subscriberId: String, key: String, value: String): JSONObject {
-        return requestJson(
-            "PUT",
-            "/subscribers/$subscriberId/aliases/${encodePath(key)}",
-            JSONObject().put("value", value),
             retryable = true,
             allowEmpty = true,
         )
@@ -197,12 +187,7 @@ internal class AirsignalApiClient(
     ): JSONObject {
         val url = URL("$v1Base$path")
         val connection = (url.openConnection() as HttpURLConnection).apply {
-            // HttpURLConnection rejects DELETE+body unless we override.
-            if (method == "DELETE" || method == "PUT" || method == "PATCH") {
-                requestMethod = method
-            } else {
-                requestMethod = method
-            }
+            requestMethod = method
             connectTimeout = 15_000
             readTimeout = 30_000
             doInput = true
@@ -235,7 +220,6 @@ internal class AirsignalApiClient(
                 } ?: ""
 
             if (status !in 200..299) {
-                Log.e(TAG, "HTTP $method $path -> $status body=$responseBody")
                 throw AirsignalHttpException(status, responseBody)
             }
 
@@ -260,13 +244,9 @@ internal class AirsignalApiClient(
             Thread.currentThread().interrupt()
         }
     }
-
-    companion object {
-        private const val TAG = "AirsignalApi"
-    }
 }
 
 internal class AirsignalHttpException(
     val statusCode: Int,
     val body: String,
-) : Exception("Airsignal API failed with status $statusCode${if (body.isBlank()) "" else ": $body"}")
+) : Exception("Airsignal API failed with status $statusCode")

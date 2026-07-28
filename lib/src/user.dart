@@ -17,12 +17,10 @@ import 'platform/airsignal_platform.dart';
 class AirsignalUser {
   /// Creates the user module.
   AirsignalUser({
-    required AirsignalPlatform Function() platform,
-    required bool Function() isInitialized,
-    required String? Function() subscriberId,
-  })  : _platform = platform,
-        _isInitialized = isInitialized,
-        _subscriberId = subscriberId;
+    required this._platform,
+    required this._isInitialized,
+    required this._subscriberId,
+  });
 
   final AirsignalPlatform Function() _platform;
   final bool Function() _isInitialized;
@@ -51,7 +49,7 @@ class AirsignalUser {
   /// Links [externalId] to the **current** device subscriber (identity only).
   ///
   /// Native upsert always includes persisted `subscriberId` + internal
-  /// `subscriptionId` (+ `fcmToken` when known).
+  /// `subscriptionId` (and push token when known).
   ///
   /// ```dart
   /// await Airsignal.user.setExternalId('user_123');

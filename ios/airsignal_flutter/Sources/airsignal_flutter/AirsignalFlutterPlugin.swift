@@ -3,18 +3,10 @@ import UIKit
 
 /// iOS stub for Airsignal (Android-first).
 ///
-/// Same MethodChannel contract as Android so Dart stays thin. APNs + Airsignal
-/// `/v1` HTTP can be implemented here without changing the public Dart API.
+/// Same MethodChannel names as Android so the Dart facade stays stable.
+/// APNs + Airsignal `/v1` HTTP are **not** implemented yet.
 public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
   private var channel: FlutterMethodChannel?
-  private var appId: String?
-  private var apiBaseUrl: String?
-  private var externalId: String?
-  private var email: String?
-  private var name: String?
-  private var phone: String?
-  private var optedIn: Bool = false
-  private var subscriberId: String?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -27,55 +19,31 @@ public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    let args = call.arguments as? [String: Any] ?? [:]
-
     switch call.method {
-    case "initialize":
-      appId = args["appId"] as? String
-      apiBaseUrl = args["apiBaseUrl"] as? String
-      // APNs + HTTP collect not implemented in stub.
-      result(nil)
-    case "setExternalId":
-      externalId = args["externalId"] as? String
-      result(nil)
-    case "requestPermission":
-      optedIn = false
-      result(false)
     case "getPermissionStatus":
       result("notDetermined")
-    case "setEmail":
-      email = args["email"] as? String
-      result(nil)
-    case "setName":
-      name = args["name"] as? String
-      result(nil)
-    case "setPhone":
-      phone = args["phone"] as? String
-      result(nil)
-    case "addTags", "removeTags", "addAliases", "removeAlias":
-      // No-op until APNs collect is implemented.
-      result(nil)
-    case "optOut":
-      optedIn = false
-      result(nil)
-    case "optIn":
-      optedIn = true
-      result(nil)
+    case "requestPermission":
+      result(false)
     case "getPushSubscription":
-      // Never expose SDK-internal subscriptionId (device UUID).
       result([
-        "subscriberId": subscriberId as Any,
+        "subscriberId": NSNull(),
         "token": NSNull(),
-        "optedIn": optedIn,
+        "optedIn": false,
       ])
-    case "setLogLevel":
-      result(nil)
-    case "appResumed", "appPaused":
-      result(nil)
-    case "getLaunchNotification":
+    case "setLogLevel", "appResumed", "appPaused", "getLaunchNotification":
       result(nil)
     case "getPlatformVersion":
       result("iOS " + UIDevice.current.systemVersion)
+    case "initialize", "setExternalId", "setEmail", "setName", "setPhone",
+         "addTags", "removeTags", "addAliases", "removeAlias",
+         "optIn", "optOut":
+      result(
+        FlutterError(
+          code: "unimplemented",
+          message: "Airsignal iOS/APNs is not implemented yet (Android-only for now)",
+          details: call.method
+        )
+      )
     default:
       result(FlutterMethodNotImplemented)
     }

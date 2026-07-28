@@ -16,8 +16,20 @@ class _FakePlatform extends AirsignalPlatform {
   Future<void> initialize({
     required String appId,
     required String apiBaseUrl,
+    AirsignalLogLevel? logLevel,
+    bool showNotificationOnForeground = false,
+    bool openLaunchUrlAutomatically = true,
   }) async {
     calls.add('initialize');
+    if (logLevel != null) {
+      calls.add('initialize.logLevel:${logLevel.name}');
+    }
+    if (showNotificationOnForeground) {
+      calls.add('initialize.showNotificationOnForeground:true');
+    }
+    if (!openLaunchUrlAutomatically) {
+      calls.add('initialize.openLaunchUrlAutomatically:false');
+    }
     lastAppId = appId;
     lastApiBaseUrl = apiBaseUrl;
   }
@@ -54,13 +66,14 @@ class _FakePlatform extends AirsignalPlatform {
 
   @override
   Future<void> removeTags({List<String>? keys, List<String>? values}) async =>
-      calls.add('removeTags:keys=${keys?.join(',')} values=${values?.join(',')}');
+      calls.add(
+        'removeTags:keys=${keys?.join(',')} values=${values?.join(',')}',
+      );
 
   @override
-  Future<void> addAliases(Map<String, String> aliases) async =>
-      calls.add(
-        'addAliases:${aliases.entries.map((e) => '${e.key}=${e.value}').join(',')}',
-      );
+  Future<void> addAliases(Map<String, String> aliases) async => calls.add(
+    'addAliases:${aliases.entries.map((e) => '${e.key}=${e.value}').join(',')}',
+  );
 
   @override
   Future<void> removeAlias(String key) async => calls.add('removeAlias:$key');
@@ -91,7 +104,8 @@ class _FakePlatform extends AirsignalPlatform {
   void setEventHandlers({
     void Function(AirsignalClickEvent event)? onClick,
     void Function(AirsignalForegroundWillDisplayEvent event)? onForeground,
-    void Function(AirsignalPushSubscription subscription)? onSubscriptionChanged,
+    void Function(AirsignalPushSubscription subscription)?
+    onSubscriptionChanged,
   }) {}
 }
 
@@ -117,14 +131,11 @@ void main() {
   });
 
   test('initialize requires appId only', () async {
-    await expectLater(
-      Airsignal.initialize(appId: ''),
-      throwsArgumentError,
-    );
+    await expectLater(Airsignal.initialize(appId: ''), throwsArgumentError);
     expect(fake.calls, isEmpty);
   });
 
-  test('initialize defaults apiDomain to api.airsignal.dev', () async {
+  test('initialize uses fixed api.airsignal.dev', () async {
     await Airsignal.initialize(appId: ' app_demo ', platform: fake);
 
     expect(fake.lastAppId, 'app_demo');
@@ -133,61 +144,70 @@ void main() {
     expect(Airsignal.apiBaseUrl, 'https://api.airsignal.dev');
     expect(Airsignal.isInitialized, isTrue);
     expect(Airsignal.pushSubscription.subscriberId, 'sub-1');
-  });
-
-  test('initialize uses custom apiDomain host or full URL', () async {
-    await Airsignal.initialize(
-      appId: 'app_1',
-      apiDomain: 'api.example.com/',
-      platform: fake,
-    );
-    expect(fake.lastApiBaseUrl, 'https://api.example.com');
-    expect(Airsignal.apiDomain, 'api.example.com');
-
-    await Airsignal.resetForTest(platform: fake);
-    await Airsignal.initialize(
-      appId: 'app_1',
-      apiDomain: 'http://10.0.2.2:3001',
-      platform: fake,
-    );
-    expect(fake.lastApiBaseUrl, 'http://10.0.2.2:3001');
-    expect(Airsignal.apiDomain, '10.0.2.2');
-  });
-
-  test('user APIs and optOut/optIn delegate to native (single path each)', () async {
-    await Airsignal.initialize(appId: 'app_1', platform: fake);
-
-    await Airsignal.user.setExternalId('user_123');
-    await Airsignal.user.setEmail('a@b.com');
-    await Airsignal.user.setName('Ami');
-    await Airsignal.user.setPhone('+8801');
-    await Airsignal.user.addTags({'plan': 'pro'});
-    await Airsignal.user.addTags(['vip', 'beta']);
-    await Airsignal.user.removeTags(keys: ['plan']);
-    await Airsignal.user.addAliases({'facebookId': '102938', 'shopifyId': '55'});
-    await Airsignal.user.removeAlias('facebookId');
-    await Airsignal.notifications.requestPermission();
-    await Airsignal.optOut();
-    await Airsignal.optIn();
-
+    expect(fake.calls.first, 'setLogLevel:warn');
+    expect(fake.calls.contains('initialize'), isTrue);
     expect(
-      fake.calls,
-      containsAll(<String>[
-        'setExternalId:user_123',
-        'setEmail:a@b.com',
-        'setName:Ami',
-        'setPhone:+8801',
-        'addTagsMapped:plan',
-        'addTagValues:vip,beta',
-        'removeTags:keys=plan values=null',
-        'addAliases:facebookId=102938,shopifyId=55',
-        'removeAlias:facebookId',
-        'requestPermission',
-        'optOut',
-        'optIn',
-      ]),
+      fake.calls.indexOf('setLogLevel:warn'),
+      lessThan(fake.calls.indexOf('initialize')),
+    );
+    expect(
+      fake.calls.contains('initialize.showNotificationOnForeground:true'),
+      isFalse,
     );
   });
+
+  test('initialize can enable foreground tray notifications', () async {
+    await Airsignal.initialize(
+      appId: 'app_1',
+      showNotificationOnForeground: true,
+      platform: fake,
+    );
+    expect(
+      fake.calls.contains('initialize.showNotificationOnForeground:true'),
+      isTrue,
+    );
+  });
+
+  test(
+    'user APIs and optOut/optIn delegate to native (single path each)',
+    () async {
+      await Airsignal.initialize(appId: 'app_1', platform: fake);
+
+      await Airsignal.user.setExternalId('user_123');
+      await Airsignal.user.setEmail('a@b.com');
+      await Airsignal.user.setName('Ami');
+      await Airsignal.user.setPhone('+8801');
+      await Airsignal.user.addTags({'plan': 'pro'});
+      await Airsignal.user.addTags(['vip', 'beta']);
+      await Airsignal.user.removeTags(keys: ['plan']);
+      await Airsignal.user.addAliases({
+        'facebookId': '102938',
+        'shopifyId': '55',
+      });
+      await Airsignal.user.removeAlias('facebookId');
+      await Airsignal.notifications.requestPermission();
+      await Airsignal.optOut();
+      await Airsignal.optIn();
+
+      expect(
+        fake.calls,
+        containsAll(<String>[
+          'setExternalId:user_123',
+          'setEmail:a@b.com',
+          'setName:Ami',
+          'setPhone:+8801',
+          'addTagsMapped:plan',
+          'addTagValues:vip,beta',
+          'removeTags:keys=plan values=null',
+          'addAliases:facebookId=102938,shopifyId=55',
+          'removeAlias:facebookId',
+          'requestPermission',
+          'optOut',
+          'optIn',
+        ]),
+      );
+    },
+  );
 
   test('notification models prefer notifyNotificationId', () {
     final notification = AirsignalNotification.fromMap(<Object?, Object?>{
@@ -195,11 +215,22 @@ void main() {
       'notificationId': 'fcm-msg',
       'title': 'Hello',
       'body': 'World',
-      'data': <Object?, Object?>{'orderId': '1043', 'launchUrl': 'https://x'},
+      'data': <Object?, Object?>{
+        'orderId': '1043',
+        'launchUrl': 'https://x',
+        'from': '123456789',
+        'collapse_key': 'do_not_collapse',
+        'gcm.n.analytics_data': 'noise',
+        'google.message_id': '0:abc',
+      },
     });
     expect(notification.notificationId, 'nid-1');
+    expect(notification.title, 'Hello');
+    expect(notification.body, 'World');
     expect(notification.launchUrl, 'https://x');
-    expect(notification.additionalData['orderId'], '1043');
+    expect(notification.additionalData, <String, dynamic>{'orderId': '1043'});
+    expect(notification.additionalData.containsKey('from'), isFalse);
+    expect(notification.additionalData.containsKey('launchUrl'), isFalse);
   });
 
   test('sdk version constant is semver-ish', () {

@@ -115,7 +115,7 @@ internal class AirsignalStorage(context: Context) {
         get() = prefs.getBoolean(KEY_EXPLICIT_OPT_OUT, false)
         set(value) = prefs.edit().putBoolean(KEY_EXPLICIT_OPT_OUT, value).apply()
 
-    var fcmToken: String?
+    var pushToken: String?
         get() = prefs.getString(KEY_FCM_TOKEN, null)
         set(value) {
             if (value.isNullOrEmpty()) {
@@ -125,7 +125,24 @@ internal class AirsignalStorage(context: Context) {
             }
         }
 
-    fun saveFirebaseOptions(
+    /** Persist foreground tray preference across process restarts. */
+    var showNotificationOnForeground: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION_ON_FOREGROUND, false)
+        set(value) =
+            prefs.edit().putBoolean(KEY_SHOW_NOTIFICATION_ON_FOREGROUND, value).apply()
+
+    /** When true, body clicks open http(s) launchUrl in the system browser. */
+    var openLaunchUrlAutomatically: Boolean
+        get() = prefs.getBoolean(KEY_OPEN_LAUNCH_URL_AUTOMATICALLY, true)
+        set(value) =
+            prefs.edit().putBoolean(KEY_OPEN_LAUNCH_URL_AUTOMATICALLY, value).apply()
+
+    /** Whether the host has been shown the POST_NOTIFICATIONS prompt at least once. */
+    var permissionPrompted: Boolean
+        get() = prefs.getBoolean(KEY_PERMISSION_PROMPTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERMISSION_PROMPTED, value).apply()
+
+    fun savePushClientOptions(
         apiKey: String,
         applicationId: String,
         projectId: String,
@@ -146,7 +163,7 @@ internal class AirsignalStorage(context: Context) {
         editor.apply()
     }
 
-    fun readFirebaseOptions(): com.google.firebase.FirebaseOptions? {
+    fun readPushClientOptions(): com.google.firebase.FirebaseOptions? {
         val apiKey = prefs.getString(KEY_FB_API_KEY, null) ?: return null
         val applicationId = prefs.getString(KEY_FB_APP_ID, null) ?: return null
         val projectId = prefs.getString(KEY_FB_PROJECT_ID, null) ?: return null
@@ -174,11 +191,21 @@ internal class AirsignalStorage(context: Context) {
             .apply()
     }
 
+    fun clearPushClientOptions() {
+        prefs.edit()
+            .remove(KEY_FB_API_KEY)
+            .remove(KEY_FB_APP_ID)
+            .remove(KEY_FB_PROJECT_ID)
+            .remove(KEY_FB_GCM_SENDER_ID)
+            .remove(KEY_FB_STORAGE_BUCKET)
+            .apply()
+    }
+
     /** Public snapshot for host apps — never includes [subscriptionId]. */
     fun subscriptionMap(): Map<String, Any?> =
         mapOf(
             "subscriberId" to subscriberId,
-            "token" to fcmToken,
+            "token" to pushToken,
             "optedIn" to pushEnabled,
         )
 
@@ -195,6 +222,9 @@ internal class AirsignalStorage(context: Context) {
         private const val KEY_PUSH_ENABLED = "pushEnabled"
         private const val KEY_EXPLICIT_OPT_OUT = "explicitlyOptedOut"
         private const val KEY_FCM_TOKEN = "fcmToken"
+        private const val KEY_SHOW_NOTIFICATION_ON_FOREGROUND = "showNotificationOnForeground"
+        private const val KEY_OPEN_LAUNCH_URL_AUTOMATICALLY = "openLaunchUrlAutomatically"
+        private const val KEY_PERMISSION_PROMPTED = "permissionPrompted"
         private const val KEY_FB_API_KEY = "firebaseApiKey"
         private const val KEY_FB_APP_ID = "firebaseAppId"
         private const val KEY_FB_PROJECT_ID = "firebaseProjectId"

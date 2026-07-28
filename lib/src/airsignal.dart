@@ -1,4 +1,4 @@
-/// Top-level OneSignal-like facade — thin MethodChannel client.
+/// Top-level Airsignal facade — thin MethodChannel client.
 library;
 
 import 'dart:async';
@@ -15,33 +15,33 @@ import 'user.dart';
 
 /// Entry point for the Airsignal Flutter SDK.
 ///
-/// Dart only validates args and forwards to native. Native owns FCM/APNs,
+/// Dart only validates args and forwards to native. Native owns push delivery,
 /// Airsignal `/v1` HTTP (camelCase, App ID auth), persistence, sessions,
 /// heartbeats, and engagement events.
 ///
 /// ```dart
 /// await Airsignal.initialize(appId: 'app_...');
-/// // optional override:
-/// await Airsignal.initialize(appId: 'app_...', apiDomain: 'api.my-company.com');
 /// ```
 class Airsignal with WidgetsBindingObserver {
   Airsignal._();
 
-  /// Default API host when [initialize] omits [apiDomain].
-  static const String defaultApiDomain = 'api.airsignal.dev';
+  /// Fixed Airsignal API host.
+  static const String apiDomain = 'api.airsignal.dev';
+
+  /// Fixed Airsignal API origin (`https://api.airsignal.dev`).
+  static const String apiBaseUrl = 'https://$apiDomain';
 
   static final Airsignal _instance = Airsignal._();
 
-  /// Shared singleton (internal). Public API is static for OneSignal-like DX.
+  /// Shared singleton (internal). Public API is static for a simple host DX.
   static Airsignal get instance => _instance;
 
   static AirsignalPlatform _platform = AirsignalPlatform.instance;
   static bool _initialized = false;
   static Completer<void>? _initCompleter;
   static String? _appId;
-  static String? _apiBaseUrl;
-  static String? _apiDomain;
-  static AirsignalPushSubscription _subscription = const AirsignalPushSubscription();
+  static AirsignalPushSubscription _subscription =
+      const AirsignalPushSubscription();
 
   static final AirsignalUser _user = AirsignalUser(
     platform: () => _platform,
@@ -69,24 +69,28 @@ class Airsignal with WidgetsBindingObserver {
   /// App id from the last successful [initialize], if any.
   static String? get appId => _appId;
 
-  /// API host used after [initialize] (e.g. `api.airsignal.dev`).
-  static String? get apiDomain => _apiDomain;
-
-  /// Resolved API origin after [initialize] (e.g. `https://api.airsignal.dev`).
-  static String? get apiBaseUrl => _apiBaseUrl;
-
   /// Cached push subscription snapshot (updated from native events / getters).
   static AirsignalPushSubscription get pushSubscription => _subscription;
 
   /// Initializes the SDK.
   ///
-  /// [appId] is required. [apiDomain] is optional — defaults to
-  /// [defaultApiDomain] (`api.airsignal.dev`). Pass a host like
-  /// `api.example.com` or a full origin `https://api.example.com`.
+  /// [appId] is required. The SDK always talks to [apiBaseUrl]
+  /// (`https://api.airsignal.dev`).
+  ///
+  /// [showNotificationOnForeground] defaults to `false`: while the app is
+  /// open, pushes are still **received** (use
+  /// [AirsignalNotifications.addForegroundWillDisplayListener]) but no system
+  /// tray banner is posted. Set `true` to also show a tray notification in
+  /// the foreground (background/killed always show when the OS delivers them).
+  ///
+  /// [openLaunchUrlAutomatically] defaults to `true`: after a body click,
+  /// http(s) `launchUrl` opens in the system browser. Set `false` to handle
+  /// URLs yourself in a click listener.
   static Future<void> initialize({
     required String appId,
-    String? apiDomain,
-    AirsignalPlatform? platform,
+    bool showNotificationOnForeground = false,
+    bool openLaunchUrlAutomatically = true,
+    @visibleForTesting AirsignalPlatform? platform,
   }) async {
     if (_initialized) {
       return;
@@ -103,10 +107,6 @@ class Airsignal with WidgetsBindingObserver {
         throw ArgumentError.value(appId, 'appId', 'must be a non-empty string');
       }
 
-      final resolved = _resolveApiBaseUrl(apiDomain);
-      final base = resolved.baseUrl;
-      final domain = resolved.domain;
-
       if (platform != null) {
         _platform = platform;
         AirsignalPlatform.instance = platform;
@@ -120,8 +120,18 @@ class Airsignal with WidgetsBindingObserver {
         },
       );
 
-      await _platform.initialize(appId: trimmedAppId, apiBaseUrl: base);
+      // Apply log level before native bootstrap so early sync logs respect it.
+      AirsignalDebug.instance.nativeForwarder = (level) {
+        unawaited(_platform.setLogLevel(level));
+      };
       await _platform.setLogLevel(AirsignalDebug.instance.logLevel);
+      await _platform.initialize(
+        appId: trimmedAppId,
+        apiBaseUrl: apiBaseUrl,
+        logLevel: AirsignalDebug.instance.logLevel,
+        showNotificationOnForeground: showNotificationOnForeground,
+        openLaunchUrlAutomatically: openLaunchUrlAutomatically,
+      );
 
       try {
         _subscription = await _platform.getPushSubscription();
@@ -133,21 +143,21 @@ class Airsignal with WidgetsBindingObserver {
       try {
         final launch = await _platform.getLaunchNotification();
         if (launch != null) {
-          _notifications.dispatchClick(AirsignalClickEvent(notification: launch));
+          _notifications.dispatchClick(
+            AirsignalClickEvent(notification: launch),
+          );
         }
       } catch (_) {
         // Best-effort.
       }
 
       _appId = trimmedAppId;
-      _apiDomain = domain;
-      _apiBaseUrl = base;
       WidgetsBinding.instance.addObserver(_instance);
 
       _initialized = true;
-      AirsignalDebug.instance.info(
-        'initialized appId=$trimmedAppId apiDomain=$domain apiBaseUrl=$base',
-      );
+      // Open the first session / heartbeat without waiting for the first upsert.
+      unawaited(_platform.appResumed());
+      AirsignalDebug.instance.initialized('initialized appId=$trimmedAppId');
       completer.complete();
     } catch (e, st) {
       _initCompleter = null;
@@ -157,36 +167,6 @@ class Airsignal with WidgetsBindingObserver {
     }
 
     return completer.future;
-  }
-
-  /// Resolves optional [apiDomain] to HTTPS origin + host.
-  static ({String baseUrl, String domain}) _resolveApiBaseUrl(String? apiDomain) {
-    var raw = apiDomain?.trim() ?? '';
-    if (raw.isEmpty) {
-      raw = defaultApiDomain;
-    }
-    while (raw.endsWith('/')) {
-      raw = raw.substring(0, raw.length - 1);
-    }
-
-    final withScheme = raw.contains('://') ? raw : 'https://$raw';
-    final uri = Uri.tryParse(withScheme);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-      throw ArgumentError.value(
-        apiDomain,
-        'apiDomain',
-        'must be a host (api.example.com) or absolute http(s) URL',
-      );
-    }
-    if (uri.scheme != 'http' && uri.scheme != 'https') {
-      throw ArgumentError.value(
-        apiDomain,
-        'apiDomain',
-        'must use http or https',
-      );
-    }
-
-    return (baseUrl: uri.origin, domain: uri.host);
   }
 
   /// Soft-unsubscribes from push (`?pushOnly=true`). Keeps `externalId` / `subscriberId`.
@@ -219,11 +199,11 @@ class Airsignal with WidgetsBindingObserver {
     _initialized = false;
     _initCompleter = null;
     _appId = null;
-    _apiBaseUrl = null;
-    _apiDomain = null;
     _subscription = const AirsignalPushSubscription();
     _user.clearCache();
     _notifications.clearListeners();
+    AirsignalDebug.instance.nativeForwarder = null;
+    AirsignalDebug.instance.logLevel = AirsignalLogLevel.warn;
     if (platform != null) {
       _platform = platform;
       AirsignalPlatform.instance = platform;

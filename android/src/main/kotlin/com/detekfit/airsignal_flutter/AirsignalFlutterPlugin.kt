@@ -7,9 +7,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,14 +24,14 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thin Flutter MethodChannel bridge.
  *
- * Native [AirsignalSdk] owns FCM (programmatic FirebaseOptions from Airsignal),
+ * Native [AirsignalSdk] owns push delivery (client options from Airsignal),
  * `/v1` collect HTTP, persistence, and heartbeats.
- * Host apps need **only** `airsignal_flutter` — no `google-services.json`,
- * no Google Services Gradle plugin, no `firebase_messaging`.
+ * Host apps need **only** `airsignal_flutter`.
  */
 class AirsignalFlutterPlugin :
     FlutterPlugin,
@@ -64,8 +66,8 @@ class AirsignalFlutterPlugin :
         ensureDefaultChannel(flutterPluginBinding.applicationContext)
 
         val sdk = AirsignalSdk.getInstance(flutterPluginBinding.applicationContext)
-        // Best-effort: restore cached Firebase options before initialize() finishes.
-        AirsignalFirebase.ensureFromCache(flutterPluginBinding.applicationContext)
+        // Best-effort: restore cached push client options before initialize() finishes.
+        AirsignalPushBootstrap.ensureFromCache(flutterPluginBinding.applicationContext)
         sdk.eventSink =
             object : AirsignalSdk.EventSink {
                 override fun onSubscriptionChanged(subscription: Map<String, Any?>) {
@@ -93,7 +95,7 @@ class AirsignalFlutterPlugin :
             "initialize" -> {
                 val appId = call.argument<String>("appId")?.trim().orEmpty()
                 val apiBaseUrl = call.argument<String>("apiBaseUrl")?.trim().orEmpty()
-                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.1.0"
+                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.4.0"
                 if (appId.isEmpty() || apiBaseUrl.isEmpty()) {
                     result.error(
                         "invalid_args",
@@ -102,6 +104,14 @@ class AirsignalFlutterPlugin :
                     )
                     return
                 }
+                val logLevel = call.argument<String>("logLevel")
+                if (!logLevel.isNullOrBlank()) {
+                    sdk.setLogLevel(logLevel)
+                }
+                sdk.showNotificationOnForeground =
+                    call.argument<Boolean>("showNotificationOnForeground") ?: false
+                sdk.openLaunchUrlAutomatically =
+                    call.argument<Boolean>("openLaunchUrlAutomatically") ?: true
                 ensureDefaultChannel(ctx)
                 bg.execute {
                     try {
@@ -137,7 +147,10 @@ class AirsignalFlutterPlugin :
                 }
             }
 
-            "requestPermission" -> requestPermission(sdk, result)
+            "requestPermission" -> {
+                val fallback = call.argument<Boolean>("fallbackToSettings") ?: true
+                requestPermission(sdk, result, fallbackToSettings = fallback)
+            }
 
             "getPermissionStatus" -> result.success(currentPermissionStatus())
 
@@ -169,18 +182,35 @@ class AirsignalFlutterPlugin :
                 bg.execute {
                     val tagsMap = call.argument<Map<String, Any?>>("tags")
                     val values = call.argument<List<Any?>>("values")
-                    if (tagsMap != null && tagsMap.isNotEmpty()) {
-                        val mapped = LinkedHashMap<String, String>()
-                        for ((k, v) in tagsMap) {
-                            if (v != null) {
-                                mapped[k] = v.toString()
+                    val ok =
+                        if (tagsMap != null && tagsMap.isNotEmpty()) {
+                            val mapped = LinkedHashMap<String, String>()
+                            for ((k, v) in tagsMap) {
+                                if (v != null) {
+                                    mapped[k] = v.toString()
+                                }
                             }
+                            sdk.addTagsMapped(mapped)
+                        } else if (values != null && values.isNotEmpty()) {
+                            sdk.addTagValues(
+                                values.mapNotNull {
+                                    it?.toString()?.takeIf { s -> s.isNotBlank() }
+                                },
+                            )
+                        } else {
+                            true
                         }
-                        sdk.addTagsMapped(mapped)
-                    } else if (values != null && values.isNotEmpty()) {
-                        sdk.addTagValues(values.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } })
+                    mainHandler.post {
+                        if (ok) {
+                            result.success(null)
+                        } else {
+                            result.error(
+                                "not_registered",
+                                "Subscriber not registered yet — wait for initialize / token sync",
+                                null,
+                            )
+                        }
                     }
-                    mainHandler.post { result.success(null) }
                 }
             }
 
@@ -192,8 +222,18 @@ class AirsignalFlutterPlugin :
                     val values = call.argument<List<Any?>>("values")?.mapNotNull {
                         it?.toString()?.takeIf { s -> s.isNotBlank() }
                     }
-                    sdk.removeTags(keys, values)
-                    mainHandler.post { result.success(null) }
+                    val ok = sdk.removeTags(keys, values)
+                    mainHandler.post {
+                        if (ok) {
+                            result.success(null)
+                        } else {
+                            result.error(
+                                "not_registered",
+                                "Subscriber not registered yet — wait for initialize / token sync",
+                                null,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -206,8 +246,18 @@ class AirsignalFlutterPlugin :
                             mapped[k] = v.toString()
                         }
                     }
-                    sdk.addAliases(mapped)
-                    mainHandler.post { result.success(null) }
+                    val ok = sdk.addAliases(mapped)
+                    mainHandler.post {
+                        if (ok) {
+                            result.success(null)
+                        } else {
+                            result.error(
+                                "not_registered",
+                                "Subscriber not registered yet — wait for initialize / token sync",
+                                null,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -218,8 +268,18 @@ class AirsignalFlutterPlugin :
                     return
                 }
                 bg.execute {
-                    sdk.removeAlias(key)
-                    mainHandler.post { result.success(null) }
+                    val ok = sdk.removeAlias(key)
+                    mainHandler.post {
+                        if (ok) {
+                            result.success(null)
+                        } else {
+                            result.error(
+                                "not_registered",
+                                "Subscriber not registered yet — wait for initialize / token sync",
+                                null,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -264,6 +324,12 @@ class AirsignalFlutterPlugin :
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         dartReady = false
+        applicationContext?.let { ctx ->
+            val sdk = AirsignalSdk.getInstance(ctx)
+            if (sdk.eventSink != null) {
+                sdk.eventSink = null
+            }
+        }
         if (instance === this) {
             instance = null
         }
@@ -323,6 +389,7 @@ class AirsignalFlutterPlugin :
     private fun requestPermission(
         sdk: AirsignalSdk,
         result: Result,
+        fallbackToSettings: Boolean,
     ) {
         val ctx = applicationContext
         if (ctx == null) {
@@ -354,6 +421,32 @@ class AirsignalFlutterPlugin :
             return
         }
 
+        val storage = AirsignalStorage(ctx)
+        val shouldShowRationale =
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                act,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        if (fallbackToSettings && storage.permissionPrompted && !shouldShowRationale) {
+            try {
+                val settings =
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                act.startActivity(settings)
+            } catch (_: Exception) {
+                val fallback =
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", ctx.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                act.startActivity(fallback)
+            }
+            result.success(false)
+            return
+        }
+
         if (permissionResult != null) {
             result.error(
                 "permission_in_progress",
@@ -364,6 +457,7 @@ class AirsignalFlutterPlugin :
         }
 
         permissionResult = result
+        storage.permissionPrompted = true
         ActivityCompat.requestPermissions(
             act,
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
@@ -381,7 +475,10 @@ class AirsignalFlutterPlugin :
                 )
             ) {
                 PackageManager.PERMISSION_GRANTED -> "granted"
-                else -> "denied"
+                else -> {
+                    val storage = AirsignalStorage(ctx)
+                    if (storage.permissionPrompted) "denied" else "notDetermined"
+                }
             }
         } else {
             if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
@@ -401,42 +498,33 @@ class AirsignalFlutterPlugin :
             return false
         }
 
-        // Require a push-ish marker so normal launcher intents are ignored.
-        val isPush =
-            extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false) ||
-                extras.containsKey("google.message_id") ||
-                extras.containsKey("gcm.message_id") ||
-                extras.containsKey("google.sent_time") ||
-                extras.containsKey("notificationId") ||
-                (extras.containsKey("from") &&
-                    (extras.containsKey("title") ||
-                        extras.containsKey("body") ||
-                        extras.size() > 2)) ||
-                extras.containsKey("title") ||
-                extras.containsKey("body")
-
-        if (!isPush) {
+        // Only trust clicks that carry our private one-time token (issued when posting).
+        if (!extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false)) {
+            return false
+        }
+        val ctx = applicationContext ?: return false
+        val token = extras.getString(EXTRA_CLICK_TOKEN)
+        if (!AirsignalClickTokens.consume(ctx, token)) {
+            AirsignalSdk.getInstance(ctx).log(
+                "warn",
+                "Ignoring click intent without a valid one-time token",
+            )
             return false
         }
 
         val payload = hashMapOf<String, Any?>()
         for (key in extras.keySet()) {
-            if (key == EXTRA_CLICK_CONSUMED || key == EXTRA_AIRSIGNAL_CLICK) {
+            if (key == EXTRA_CLICK_CONSUMED ||
+                key == EXTRA_AIRSIGNAL_CLICK ||
+                key == EXTRA_CLICK_TOKEN ||
+                key == EXTRA_NOTIFICATION_ID
+            ) {
                 continue
             }
-            payload[key] = extras.get(key)
+            payload[key] = sanitizeForChannel(extras.get(key))
         }
-        val data = hashMapOf<String, Any?>()
-        for ((key, value) in payload) {
-            if (key != "title" && key != "body" && key != "notificationId" && key != "data") {
-                data[key] = value
-            }
-        }
-        if (!payload.containsKey("data")) {
-            payload["data"] = data
-        }
+        payload["data"] = extractHostAdditionalData(payload)
 
-        // Prevent re-delivery on config change / recreate.
         intent.putExtra(EXTRA_CLICK_CONSUMED, true)
         activity?.intent = intent
 
@@ -444,27 +532,59 @@ class AirsignalFlutterPlugin :
         return true
     }
 
-    internal fun emitToken(token: String) {
-        applicationContext?.let { AirsignalSdk.getInstance(it).onNewToken(token) }
-    }
-
-    internal fun emitForeground(payload: Map<String, Any?>) {
+    internal fun emitForeground(
+        payload: Map<String, Any?>,
+        onDecision: ((Boolean) -> Unit)?,
+    ) {
+        val safe = sanitizeMapForChannel(payload)
         mainHandler.post {
-            if (this::channel.isInitialized && dartReady) {
-                channel.invokeMethod("onForegroundWillDisplay", payload)
+            if (!this::channel.isInitialized || !dartReady) {
+                onDecision?.invoke(false)
+                return@post
+            }
+            val settled = AtomicBoolean(false)
+            fun finish(prevented: Boolean) {
+                if (settled.compareAndSet(false, true)) {
+                    onDecision?.invoke(prevented)
+                }
+            }
+            channel.invokeMethod(
+                "onForegroundWillDisplay",
+                safe,
+                object : Result {
+                    override fun success(result: Any?) {
+                        val map = result as? Map<*, *>
+                        finish(map?.get("preventDefault") == true)
+                    }
+
+                    override fun error(
+                        errorCode: String,
+                        errorMessage: String?,
+                        errorDetails: Any?,
+                    ) {
+                        finish(false)
+                    }
+
+                    override fun notImplemented() {
+                        finish(false)
+                    }
+                },
+            )
+            if (onDecision != null) {
+                mainHandler.postDelayed({ finish(false) }, FOREGROUND_DECISION_TIMEOUT_MS)
             }
         }
     }
 
     internal fun emitClick(payload: Map<String, Any?>) {
-        // Engagement: open / action button (dashboard CTR).
+        val safe = sanitizeMapForChannel(payload)
         val ctx = applicationContext
+        val actionId =
+            safe["actionId"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: (safe["data"] as? Map<*, *>)?.get("actionId")?.toString()?.takeIf { it.isNotBlank() }
         if (ctx != null) {
-            val notifyId = AirsignalSdk.extractAirsignalNotificationId(payload)
+            val notifyId = AirsignalSdk.extractAirsignalNotificationId(safe)
             if (!notifyId.isNullOrBlank()) {
-                val actionId =
-                    payload["actionId"]?.toString()?.takeIf { it.isNotBlank() }
-                        ?: (payload["data"] as? Map<*, *>)?.get("actionId")?.toString()
                 val sdk = AirsignalSdk.getInstance(ctx)
                 if (!actionId.isNullOrBlank()) {
                     sdk.trackEngagement(notifyId, "buttonClicked", buttonId = actionId)
@@ -476,31 +596,163 @@ class AirsignalFlutterPlugin :
 
         mainHandler.post {
             if (dartReady && this::channel.isInitialized) {
-                channel.invokeMethod("onNotificationClick", payload)
+                channel.invokeMethod("onNotificationClick", safe)
             } else {
-                // App opened from killed state before Flutter initialize().
-                pendingLaunchPayload = payload
+                pendingLaunchPayload = safe
+            }
+            if (actionId.isNullOrBlank()) {
+                maybeOpenLaunchUrl(safe)
             }
         }
+    }
+
+    /** Opens http(s) launchUrl after engagement is queued, when enabled. */
+    private fun maybeOpenLaunchUrl(payload: Map<String, Any?>) {
+        val ctx = applicationContext ?: return
+        AirsignalNotificationOpenReceiver.openLaunchUrl(ctx, payload)
     }
 
     private fun flushPendingClick() {
         val pending = pendingLaunchPayload ?: return
         pendingLaunchPayload = null
         if (this::channel.isInitialized) {
-            channel.invokeMethod("onNotificationClick", pending)
+            channel.invokeMethod("onNotificationClick", sanitizeMapForChannel(pending))
         }
     }
 
     companion object {
         const val CHANNEL_NAME: String = "com.detekfit.airsignal_flutter/methods"
         internal const val EXTRA_AIRSIGNAL_CLICK: String = "airsignal_flutter_click"
+        internal const val EXTRA_CLICK_TOKEN: String = "airsignal_flutter_click_token"
+        internal const val EXTRA_NOTIFICATION_ID: String = "airsignal_flutter_notification_id"
         private const val EXTRA_CLICK_CONSUMED: String = "airsignal_flutter_click_consumed"
         private const val PERMISSION_REQUEST_CODE: Int = 5131348
         private const val CHANNEL_ID: String = "airsignal_default"
+        private const val FOREGROUND_DECISION_TIMEOUT_MS: Long = 2_000L
 
         @Volatile
         internal var instance: AirsignalFlutterPlugin? = null
+
+        /**
+         * Custom Airsignal send `data` keys only.
+         * Excludes platform transport extras and Airsignal reserved fields
+         * (those are read as typed notification fields, not additionalData).
+         */
+        internal fun extractHostAdditionalData(source: Map<String, Any?>): Map<String, Any?> {
+            val out = LinkedHashMap<String, Any?>()
+            val nested = source["data"]
+            val candidates: Map<String, Any?> =
+                if (nested is Map<*, *>) {
+                    val m = LinkedHashMap<String, Any?>()
+                    for ((k, v) in nested) {
+                        if (k != null) {
+                            m[k.toString()] = v
+                        }
+                    }
+                    for ((k, v) in source) {
+                        if (k != "data") {
+                            m.putIfAbsent(k, v)
+                        }
+                    }
+                    m
+                } else {
+                    source
+                }
+            for ((key, value) in candidates) {
+                if (key == "data") continue
+                if (isPlatformOrReservedDataKey(key)) continue
+                out[key] = value
+            }
+            return out
+        }
+
+        internal fun isPlatformOrReservedDataKey(key: String): Boolean {
+            val k = key.trim()
+            if (k.isEmpty()) return true
+            val lower = k.lowercase()
+            if (lower == "from" ||
+                lower == "collapse_key" ||
+                lower == "google.message_id" ||
+                lower == "gcm.message_id" ||
+                lower.startsWith("google.") ||
+                lower.startsWith("gcm.") ||
+                lower.startsWith("com.google.")
+            ) {
+                return true
+            }
+            if (RESERVED_DATA_KEYS.contains(k)) {
+                return true
+            }
+            if (lower.startsWith("airsignal_flutter")) {
+                return true
+            }
+            return false
+        }
+
+        private val RESERVED_DATA_KEYS =
+            setOf(
+                "title",
+                "body",
+                "heading",
+                "content",
+                "launchUrl",
+                "url",
+                "imageUrl",
+                "actionId",
+                "notifyActionId",
+                "notificationId",
+                "notifyNotificationId",
+                "androidButtons",
+            )
+
+        /**
+         * [StandardMessageCodec] cannot encode Android [android.os.Bundle] (and several
+         * other platform types). Push click intents often nest Bundles in extras — convert
+         * everything to codec-safe Maps/Lists/primitives before MethodChannel invoke.
+         */
+        internal fun sanitizeMapForChannel(input: Map<String, Any?>): Map<String, Any?> {
+            val out = LinkedHashMap<String, Any?>()
+            for ((key, value) in input) {
+                out[key] = sanitizeForChannel(value)
+            }
+            return out
+        }
+
+        internal fun sanitizeForChannel(value: Any?): Any? {
+            return when (value) {
+                null -> null
+                is Boolean, is Int, is Long, is Double -> value
+                is Float -> value.toDouble()
+                is Number -> value.toDouble()
+                is String -> value
+                is CharSequence -> value.toString()
+                is ByteArray -> value
+                is IntArray -> value.toList()
+                is LongArray -> value.toList()
+                is DoubleArray -> value.toList()
+                is FloatArray -> value.map { it.toDouble() }
+                is BooleanArray -> value.toList()
+                is Array<*> -> value.map { sanitizeForChannel(it) }
+                is android.os.Bundle -> {
+                    val map = LinkedHashMap<String, Any?>()
+                    for (key in value.keySet()) {
+                        map[key] = sanitizeForChannel(value.get(key))
+                    }
+                    map
+                }
+                is Map<*, *> -> {
+                    val map = LinkedHashMap<String, Any?>()
+                    for ((k, v) in value) {
+                        if (k != null) {
+                            map[k.toString()] = sanitizeForChannel(v)
+                        }
+                    }
+                    map
+                }
+                is Iterable<*> -> value.map { sanitizeForChannel(it) }
+                else -> value.toString()
+            }
+        }
 
         private fun ensureDefaultChannel(context: Context?) {
             if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -515,7 +767,7 @@ class AirsignalFlutterPlugin :
                 NotificationChannel(
                     CHANNEL_ID,
                     "Airsignal",
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_HIGH,
                 )
             channel.description = "Airsignal push notifications"
             manager.createNotificationChannel(channel)

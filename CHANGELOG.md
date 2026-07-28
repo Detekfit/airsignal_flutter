@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-07-28
+
+### Added
+
+- `openLaunchUrlAutomatically` initialize flag (default `true`)
+- Android: await Dart `preventDefault` before posting a foreground tray
+- Android: `ProcessLifecycleOwner` foreground detection for tray gating
+- Android: `fallbackToSettings` opens app notification settings when appropriate
+- Android unit tests for payload sanitization helpers
+- CI Android unit-test job
+
+### Fixed
+
+- Warm notification taps no longer double-fire click / CTR / launchUrl (single activity delivery path)
+- Click intents require a one-time token issued when the tray notification is posted
+- Host FirebaseApp project mismatch is detected and refused (no silent wrong-project token)
+- `preventDefault` decision timeout raised to 2s
+- Action-button taps dismiss the tray notification
+- Image / launchUrl open restricted to `https`
+- API error logs no longer embed response bodies or bypass log-level routing
+- iOS `initialize` returns `unimplemented` (Android-only honesty)
+- Example cleartext traffic flag removed; CI writes `local.properties`; Gradle wrapper tracked
+- Background push: rehydrate `appId` / `apiBaseUrl` from storage so token sync and engagement work without Dart `initialize`
+- Warm notification taps always bring the host activity to the foreground
+- Tags/aliases MethodChannel errors with `not_registered` instead of silent success
+- Concurrent `syncSubscription` queues a follow-up resync instead of dropping updates
+- Session end is delayed until the 30s grace window expires (no unpaired end/start)
+- Notification channel is never deleted/recreated (preserves user preferences)
+- Host apps can override the status-bar icon via `notification_icon` / `ic_notification`
+- Bounded HTTPS image download with size limits and timeouts
+- Native logs respect configured log level
+
+### Changed
+
+- Version **0.4.0** — Android-first; iOS documented as stub until APNs
+- `Airsignal.initialize` takes `appId` only for the API — always uses `https://api.airsignal.dev` (no custom `apiDomain`)
+- Collect wire: `GET /v1/config/push`; request bodies use `pushToken`
+- License: **Modified MIT** (Airsignal service-use condition; see `LICENSE`)
+- Docs describe Airsignal as the hosted push platform (no “self-hosted” wording)
+- iOS mutating MethodChannel calls return `unimplemented` instead of fake success
+- Docs no longer compare to third-party push SDKs by name
+- Example loads only `.env.example` as a Flutter asset
+- Align podspec / User-Agent version strings with `0.4.0`
+
+### Removed
+
+- Public `apiDomain` initialize argument
+- Legacy `ios/notify_flutter` package leftover from the Notify rebrand
+
+## [0.3.4] - 2026-07-28
+
+### Changed
+
+- Updates the minimum supported SDK version to Flutter 3.44 / Dart 3.12
+- Migrates Android plugin to built-in Kotlin (no longer applies Kotlin Gradle Plugin)
+
 ## [0.3.3] - 2026-07-28
 
 ### Changed
@@ -32,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Identity API: only `Airsignal.user.setExternalId(id)` (replaces `login(externalId)`)
 
+## [0.3.0] - 2026-07-28
 
 ### Changed
 
@@ -65,10 +122,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- OneSignal-style architecture: thin Dart MethodChannel facade; native owns FCM, Airsignal `/v1` HTTP, persistence, heartbeats
+- Thin Dart MethodChannel facade; native owns FCM, Airsignal `/v1` HTTP, persistence, heartbeats
 - Dart pubspec depends only on `flutter` (MethodChannel facade; no third-party Dart deps)
 - `Airsignal.initialize(appId:, apiBaseUrl:)` — both required; forwarded to native
 - `Airsignal.login` / `logout`, `Airsignal.user.setEmail` / `setName`
 - `Airsignal.notifications.requestPermission`, click + foreground will-display listeners
 - Native FCM via programmatic `FirebaseOptions` from `GET /v1/config/firebase`
-- Never embeds REST keys (`nsk_...`) — App ID only for collect APIs
