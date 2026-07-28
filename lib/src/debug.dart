@@ -95,4 +95,4 @@ class AirsignalDebug {
 }
 
 /// Package version reported for docs / User-Agent metadata on native.
-const String airsignalSdkVersion = '0.4.0';
+const String airsignalSdkVersion = '0.4.1';

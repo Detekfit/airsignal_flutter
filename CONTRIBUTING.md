@@ -11,11 +11,12 @@ Thanks for helping improve the Flutter SDK for Airsignal.
 5. **camelCase only** — JSON bodies use camelCase (`externalId`, `pushEnabled`, `notifyNotificationId`, …).
 6. **No REST keys in clients** — never ship `nsk_...`.
 7. **Soft unsubscribe only** — no hard-delete APIs; prefer `?pushOnly=true` for push opt-out.
-8. **Hide device UUID** — persist `subscriptionId` privately; expose only `subscriberId` to host apps.
-9. **Stable wire protocol** — coordinate backend before renaming `X-Notify-App-Id`, `/v1` paths, or camelCase fields such as `notifyNotificationId` / `pushToken`.
+8. **Hide subscription UUIDs** — persist push `subscriptionId` privately; expose only `subscriberId` to host apps.
+9. **Stable wire protocol** — coordinate backend before renaming `X-Notify-App-Id`, `/v1` paths, or camelCase fields such as `notifyNotificationId` / `token` / `pushToken`.
 10. **Android-first** — ship and test Android thoroughly; iOS is a future milestone (keep the MethodChannel contract stable).
 11. **Airsignal branding** — public names and docs say Airsignal/push; Google Messaging may remain as Android transport only.
 12. **Service-locked open source** — Modified MIT (see `LICENSE`): public contributions welcome; substantial use only with Airsignal services. See `AGENTS.md`.
+13. **Comments** — prefer none in code diffs; only a short one-liner when the reason is high-priority and non-obvious (see `AGENTS.md` §11).
 
 ## Development setup
 

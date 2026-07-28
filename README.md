@@ -12,7 +12,7 @@ Host apps need **only this package** — Airsignal owns push setup for you.
 
 ```yaml
 dependencies:
-  airsignal_flutter: ^0.4.0
+  airsignal_flutter: ^0.4.1
 ```
 
 ## Quickstart
@@ -39,6 +39,7 @@ Future<void> main() async {
 }
 ```
 
+On a bad / unknown app id, `initialize` throws `AirsignalCollectAuthException` (`appNotFound`, `invalidAppId`, or `appDisabled`) — switch on `e.code` / `AirsignalErrorCode`, not the message text.
 ```dart
 await Airsignal.notifications.requestPermission();
 await Airsignal.user.setExternalId('user_123');
@@ -51,17 +52,16 @@ await Airsignal.optOut();
 | Argument | Default | Purpose |
 | -------- | ------- | ------- |
 | `appId` | required | Public app id from the Airsignal dashboard |
-| `showNotificationOnForeground` | `false` | Also show a tray banner while the app is open |
-| `openLaunchUrlAutomatically` | `true` | Open https `launchUrl` in the browser after a body click |
+| `showNotificationOnForeground` | `true` | Show a tray banner while the app is open |
 
-API host is always `https://api.airsignal.dev`.
+API host is always `https://api.airsignal.dev`. Body-click `https` `launchUrl` values always open in the system browser.
 
 ### Foreground tray
 
 | App state | Dart listener | System tray |
 | --------- | ------------- | ----------- |
 | Background / killed | — | Shown |
-| Foreground | `addForegroundWillDisplayListener` | Only if `showNotificationOnForeground: true` |
+| Foreground | `addForegroundWillDisplayListener` | Shown by default (`showNotificationOnForeground: true`) |
 
 Call `event.preventDefault()` **synchronously** in the foreground listener to suppress the tray when it would otherwise show.
 

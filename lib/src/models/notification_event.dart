@@ -148,8 +148,8 @@ class AirsignalClickEvent {
 
 /// Foreground will-display event (Android).
 ///
-/// When [Airsignal.initialize] used `showNotificationOnForeground: true`,
-/// call [preventDefault] to suppress the system tray for this notification.
+/// When foreground tray is enabled (default), call [preventDefault] to suppress
+/// the system tray for this notification.
 class AirsignalForegroundWillDisplayEvent {
   /// Creates a foreground will-display event.
   AirsignalForegroundWillDisplayEvent({required this.notification})

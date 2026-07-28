@@ -3,7 +3,7 @@ library;
 
 /// Snapshot of the local push subscription (owned by native).
 ///
-/// Does **not** include the SDK-internal device UUID (`subscriptionId`).
+/// Does **not** include SDK-internal subscription UUIDs (push/email `subscriptionId`).
 class AirsignalPushSubscription {
   /// Creates a subscription snapshot.
   const AirsignalPushSubscription({

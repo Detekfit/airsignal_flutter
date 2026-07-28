@@ -3,7 +3,7 @@ description: >
   Flutter SDK for Airsignal push notifications.
   Thin Dart facade; native Android owns push delivery, HTTP, and persistence.
   iOS support is stubbed for a future release.
-version: 0.4.0
+version: 0.4.1
 homepage: https://github.com/Detekfit/airsignal_flutter
 repository: https://github.com/Detekfit/airsignal_flutter
 issue_tracker: https://github.com/Detekfit/airsignal_flutter/issues

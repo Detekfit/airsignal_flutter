@@ -14,7 +14,7 @@ branding, or licensing.
 | **Product** | **Airsignal** — hosted push-notification platform |
 | **Company** | **Detekfit** (Airsignal is Detekfit’s product / entity line) |
 | **Package** | `airsignal_flutter` — Flutter plugin SDK for **receive-side** push in host apps |
-| **Version** | See `pubspec.yaml` (currently `0.4.0`) |
+| **Version** | See `pubspec.yaml` (currently `0.4.1`) |
 | **API host** | Always `https://api.airsignal.dev` (no custom domain on `initialize`) |
 | **Platform status** | **Android = production path.** **iOS = stub** (mutating APIs → `unimplemented`) |
 
@@ -51,7 +51,7 @@ Host apps depend on **this package only**. Airsignal owns push client bootstrap
 4. **camelCase JSON** everywhere on the wire.
 5. **App ID auth only** in the client — header `X-Notify-App-Id`. Never ship `nsk_...` REST keys.
 6. **Soft unsubscribe only** — no hard-delete subscriber APIs; prefer `?pushOnly=true` for push opt-out.
-7. **Hide device UUID** — persist `subscriptionId` privately; expose `subscriberId` (and optional `externalId`) to hosts.
+7. **Hide subscription UUIDs** — persist push `subscriptionId` (and optional email subscription id) privately; expose only `subscriberId` to host apps.
 8. **Android-first** — ship and test Android thoroughly; keep MethodChannel contract stable for future iOS.
 9. **Airsignal branding** — user-facing docs, comments, logs, and public names say **Airsignal / push**, not competitor names, and not “Firebase / FCM” as product branding.
 10. **Transport vs brand** — Google Messaging may remain as the **Android transport** (Gradle deps, `FirebaseMessagingService` subclass, `MESSAGING_EVENT`). That is an implementation detail. Do **not** remove it when “removing Firebase names.” Do **not** put Firebase/FCM in public API paths or primary JSON keys.
@@ -65,11 +65,12 @@ Host apps depend on **this package only**. Airsignal owns push client bootstrap
 | Concept | Canonical name |
 |---|---|
 | Config endpoint | `GET /v1/config/push` |
-| Token field (wire) | `pushToken` |
+| Token field (wire) | `token` (preferred) + `pushToken` (transition dual-send) |
 | Config JSON wrapper | `push` (then flat root; legacy `firebase` wrapper may still be parsed defensively) |
 | Messaging service class | `AirsignalMessagingService` |
 | Bootstrap helper | `AirsignalPushBootstrap` |
 | Local token property | `storage.pushToken` (prefs key may still be legacy `"fcmToken"` for upgrade continuity) |
+| Channel attach | `POST /v1/subscriptions` only (no `/devices`) |
 
 ### Avoid in public / docs / new wire
 
@@ -105,6 +106,9 @@ Android Kotlin (source of truth for push + HTTP)
     ├── AirsignalMessagingService  — receives push messages
     ├── AirsignalNotificationOpenReceiver — tray open / action / launchUrl
     ├── AirsignalClickTokens       — one-time click tokens
+    ├── AirsignalIdentityParser    — upsert response → subscriber / push / email ids
+    ├── AirsignalApiErrorParser    — collect-auth + flat API error codes
+    ├── AirsignalSessionPayload    — session start/end JSON (durationSeconds)
     └── DeviceCollector            — device payload for upsert/heartbeat
     │
     ▼
@@ -153,7 +157,7 @@ https://api.airsignal.dev/v1/...
 
 Primary surface:
 
-- `Airsignal.initialize(appId: …, showNotificationOnForeground:, openLaunchUrlAutomatically:)`
+- `Airsignal.initialize(appId: …, showNotificationOnForeground:)` — `https` `launchUrl` on body clicks always opens in the browser
 - `Airsignal.user` — `setExternalId`, `setEmail` / `setName` / `setPhone`, tags, aliases, `subscriberId`
 - `Airsignal.notifications` — `requestPermission`, click / foreground listeners
 - `Airsignal.optOut` / `Airsignal.optIn`
@@ -176,13 +180,13 @@ Base: `{apiBaseUrl}/v1` with `X-Notify-App-Id: {appId}`, `User-Agent: airsignal_
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/config/push` | Push client options; **no** `/config/firebase` fallback |
-| `POST` | `/subscribers` | Upsert; body includes `pushToken` |
-| `POST` | `/subscribers/{id}/heartbeat` | Includes `pushToken` when known |
-| `POST` | `/subscribers/{id}/sessions` | Session start/end |
+| `POST` | `/subscribers` | Upsert user + push; body includes `token` + `pushToken` (transition dual-send) |
+| `POST` | `/subscribers/{id}/heartbeat` | Includes `token`/`pushToken` when known |
+| `POST` | `/subscribers/{id}/sessions` | `start` / `end`; end must include push `subscriptionId` + `durationSeconds` (usage accrues here, **not** heartbeat) |
 | `POST` | `/subscribers/{id}/unsubscribe` | Optional `?pushOnly=true` |
 | `PUT`/`DELETE` | `/subscribers/{id}/tags` | Requires registered subscriber |
 | `PUT`/`DELETE` | `/subscribers/{id}/aliases[/{key}]` | Requires registered subscriber |
-| `POST` | `/devices` | Optional attach after upsert |
+| `POST` | `/subscriptions` | Push-channel attach after upsert (**only** path; `/devices` unused) |
 
 ### Engagement
 
@@ -192,9 +196,31 @@ Base: `{apiBaseUrl}/v1` with `X-Notify-App-Id: {appId}`, `User-Agent: airsignal_
 
 ### Token / config naming
 
-- Outbound JSON field: **`pushToken` only** (do not dual-send `fcmToken` unless Detekfit explicitly requests a migration window).
+- Outbound push token: preferred **`pushToken`**, also send short **`token`** (API dual-reads). Do **not** send deprecated `fcmToken`.
+- Inbound dual-read: `token` → `pushToken` → `fcmToken`.
+- Nested `device` short fields: prefer `appVer` / `sdkVer` / `country` (ISO-2) / `timezone` / `platform` (dual-write legacy `appVersion` / `sdkVersion`).
+- Upsert response may include `subscriber` (with `channels.push` / `channels.email`), `subscriptions[]`, and compat `device` / `devices` (push only, response parse). Persist push `subscriptionId` + optional email `subscriptionId` privately.
+- Setting `email` on upsert may create/update an email-channel subscription (separate UUID).
+- `POST /subscriptions` identity: include `subscriberId` and/or `subscriptionId` and/or `externalId` (at least one).
+- `409` / `pushTokenInUse` on subscription attach → soft warn, refresh token, retry sync (does not fail initialize).
 - Config response: prefer `{ "push": { apiKey, appId, projectId, gcmSenderId, storageBucket? } }`; parser may still accept legacy `firebase` wrapper or flat root for resilience.
 - Field names like `gcmSenderId` are Google option keys required by the transport SDK — keep them inside the push config object; do not rename without backend + bootstrap coordination.
+
+### Collect auth errors
+
+All collect `/v1` failures may include camelCase:
+
+```json
+{ "error": { "code": "appNotFound", "message": "..." } }
+```
+
+| Condition | HTTP | `error.code` |
+|---|---|---|
+| Missing / blank `X-Notify-App-Id` | 401 | `invalidAppId` |
+| App id not in DB | 404 | `appNotFound` |
+| App disabled / inactive | 401 | `appDisabled` |
+
+Flat `{ "error": "someCode" }` is also accepted (`error` string → code). Host apps must branch on `AirsignalErrorCode` / `AirsignalCollectAuthException.code` — never parse message text. `Airsignal.initialize` surfaces these as `AirsignalCollectAuthException` when `GET /config/push` fails collect-auth.
 
 ---
 
@@ -202,12 +228,14 @@ Base: `{apiBaseUrl}/v1` with `X-Notify-App-Id: {appId}`, `User-Agent: airsignal_
 
 - **Background / cold start:** rehydrate `appId` / `apiBaseUrl` from storage so token sync and engagement work before Dart `initialize`.
 - **Clicks:** one-time tokens (`AirsignalClickTokens`); single emit path via activity; receiver brings UI forward without double `emitClick`.
-- **HTTPS only** for notification images and `launchUrl`.
-- **Foreground tray:** gated by `showNotificationOnForeground` + `ProcessLifecycleOwner`; honor `preventDefault`.
+- **Cold-start click delivery:** set `dartReady`, complete MethodChannel `initialize` (`result.success`), then `flushPendingClick` on a later main-loop pass — never invoke `onNotificationClick` in the same turn as `result.success` (shared channel can drop the event). Defer `launchUrl` open until after the click is queued.
+- **Initialize gate:** `GET /config/push` runs during native `initialize`; collect-auth failures fail initialize with typed codes; 5xx on later heartbeat/subscription attach stay soft-warn.
+- **HTTPS only** for notification images and `launchUrl` (body-click `https` `launchUrl` always opens; not host-configurable).
+- **Foreground tray:** gated by `showNotificationOnForeground` (default **true**) + `ProcessLifecycleOwner`; honor `preventDefault`.
 - **Channels:** do not delete/recreate the default notification channel (preserves user prefs).
 - **Host FirebaseApp mismatch:** if a default push app already exists for a different project/sender, refuse rather than register a wrong-project token.
 - **Tags/aliases** before registration → MethodChannel `not_registered` (no silent success).
-- **Sessions:** delayed end (~30s grace); no unpaired end/start on quick background/foreground.
+- **Sessions:** ~30s grace on background (cancel if resume). Kill/detach flushes `type: end` immediately. Persist session start with `commit()`. End body: push `subscriptionId` + `durationSeconds` (0..86400; dual-write `usageSeconds`). Heartbeat does **not** increase `totalUsage`. Soft-fail only.
 - **Logs:** respect log level; redact tokens; don’t dump raw HTTP error bodies into info logs.
 
 ---
@@ -234,6 +262,13 @@ Base: `{apiBaseUrl}/v1` with `X-Notify-App-Id: {appId}`, `User-Agent: airsignal_
 | iOS work | Implement same MethodChannel contract as Android; no fake success |
 | Dependencies | Dart pubspec stays Flutter-only; Android may use Google Messaging BOM |
 
+### Code comments (agents)
+
+- **Default: no new comments** on code changes.
+- Add a comment only when the reason is non-obvious and **high priority** (e.g. race, security, wire contract). Keep it **one short line**.
+- Do not narrate what the next line does; do not leave long block explanations in diffs.
+- Prefer updating this `AGENTS.md` / `CHANGELOG.md` for behavior notes instead of inline essays.
+
 Before finishing a task:
 
 1. `flutter analyze`
@@ -249,7 +284,7 @@ Before finishing a task:
 Code quality alone is not enough. Before calling a release production-ready:
 
 1. Ship-critical Kotlin + `res/` + CI wrapper files are **committed**
-2. Backend accepts `GET /config/push` and `pushToken`
+2. Backend accepts `GET /config/push`, `token`/`pushToken`, and `POST /subscriptions`
 3. Device smoke: cold tap, warm tap, killed→tap, image push, `preventDefault`, action button
 4. No secrets in the tree
 5. License remains Modified MIT with the Airsignal service-use condition

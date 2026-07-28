@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-07-28
+
+### Changed
+
+- `POST /v1/subscriptions` for push-channel attach (**no** `/devices` fallback)
+- Outbound token dual-send: preferred `pushToken` + short `token` (still no `fcmToken`)
+- Nested `device` prefers `appVer` / `sdkVer` (dual-writes legacy `appVersion` / `sdkVersion`)
+- Upsert response parsing: `subscriber.channels`, `subscriptions[]`, compat `device` / `devices`
+- Persist optional email-channel `subscriptionId` privately (still not exposed on MethodChannel)
+- `showNotificationOnForeground` default is now **`true`**
+- Body-click `https` `launchUrl` always opens in the browser (not host-configurable)
+- Soft-handle `409` / `pushTokenInUse` on subscription attach (refresh token + retry; never fails initialize)
+- Cold-start click: complete `initialize` MethodChannel result before flushing pending `onNotificationClick`
+- Session end sends push `subscriptionId` + clamped `durationSeconds` (dual-write `usageSeconds`); flush end on detach/kill; session prefs use `commit()`
+
+### Removed
+
+- Public `openLaunchUrlAutomatically` initialize argument
+
+### Added
+
+- Android unit tests for identity parser + device JSON field builders
+- Typed collect-auth errors: `AirsignalErrorCode` / `AirsignalCollectAuthException` (`invalidAppId`, `appNotFound`, `appDisabled`)
+- `initialize` fails when `GET /v1/config/push` returns collect-auth errors (no silent success)
+
 ## [0.4.0] - 2026-07-28
 
 ### Added

@@ -17,7 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Identity:
  * - [subscriberId] public — persist + resend; expose to host apps
- * - [subscriptionId] SDK-internal device UUID — persist privately; never expose
+ * - [subscriptionId] SDK-internal **push** subscription UUID — persist privately; never expose
+ * - [emailSubscriptionId] optional email-channel UUID — persist privately; never expose
  * - [externalId] optional login; many devices → one subscriber
  */
 internal class AirsignalSdk private constructor(
@@ -36,7 +37,7 @@ internal class AirsignalSdk private constructor(
     private var apiBaseUrl: String? = storage.apiBaseUrl
 
     @Volatile
-    private var sdkVersion: String = "0.4.0"
+    private var sdkVersion: String = "0.4.1"
 
     @Volatile
     private var logLevel: String = "warn"
@@ -71,11 +72,12 @@ internal class AirsignalSdk private constructor(
     @Volatile
     private var isInForeground: Boolean = false
 
+    @Volatile
+    private var sessionLifecycleEnabled: Boolean = false
+
     /**
      * When true, post a system tray notification even if the app is foreground.
-     * Default false: foreground still receives the push (Dart will-display) but
-     * no tray banner; background/killed still show via local notify.
-     * Persisted so the messaging service always sees the latest value.
+     * Default true. Persisted so the messaging service always sees the latest value.
      */
     var showNotificationOnForeground: Boolean
         get() = storage.showNotificationOnForeground
@@ -83,11 +85,11 @@ internal class AirsignalSdk private constructor(
             storage.showNotificationOnForeground = value
         }
 
-    var openLaunchUrlAutomatically: Boolean
-        get() = storage.openLaunchUrlAutomatically
-        set(value) {
-            storage.openLaunchUrlAutomatically = value
-        }
+    /**
+     * Always open https `launchUrl` on body clicks. Not host-configurable.
+     */
+    val openLaunchUrlAutomatically: Boolean
+        get() = true
 
     var eventSink: EventSink? = null
 
@@ -103,10 +105,16 @@ internal class AirsignalSdk private constructor(
                     object : androidx.lifecycle.DefaultLifecycleObserver {
                         override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                             isInForeground = true
+                            if (sessionLifecycleEnabled) {
+                                appResumed()
+                            }
                         }
 
                         override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
                             isInForeground = false
+                            if (sessionLifecycleEnabled) {
+                                appPaused()
+                            }
                         }
                     },
                 )
@@ -123,8 +131,10 @@ internal class AirsignalSdk private constructor(
             storage.clearIdentity()
             storage.pushToken = null
             storage.clearPushClientOptions()
-            // New app → new internal device id.
+            // New app → new internal push subscription id.
             storage.subscriptionId = java.util.UUID.randomUUID().toString()
+            storage.emailSubscriptionId = null
+            storage.clearActiveSession()
         }
 
         this.appId = appId
@@ -136,15 +146,17 @@ internal class AirsignalSdk private constructor(
         // Touch subscriptionId so it is generated before first upsert.
         storage.subscriptionId
 
+        // Blocking on the caller's worker thread (plugin already off main).
+        ensurePushBootstrap(rethrowCollectAuth = true)
+        sessionLifecycleEnabled = true
+
         executor.execute {
             try {
-                ensurePushBootstrap()
                 fetchTokenAndSync()
             } catch (e: Exception) {
                 log(
                     "error",
-                    "initialize push bootstrap failed: ${e.message}. " +
-                        "Airsignal Settings → Sync push client config. " +
+                    "initialize push registration failed: ${e.message}. " +
                         "SDK will NOT register until a push token is available.",
                 )
             }
@@ -456,7 +468,6 @@ internal class AirsignalSdk private constructor(
 
     fun appResumed() {
         isInForeground = true
-        // Cancel a pending end so short background stays one session.
         pendingEndSession?.let { mainHandler.removeCallbacks(it) }
         pendingEndSession = null
 
@@ -467,8 +478,10 @@ internal class AirsignalSdk private constructor(
                 (System.currentTimeMillis() - backgroundedAt) < SESSION_GRACE_MS
 
         if (withinGrace && sessionActive) {
+            storage.lastSessionBackgroundedAtMs = 0L
             log("verbose", "session grace: continued without new start")
         } else {
+            finalizeOrphanedSessionIfNeeded()
             startSessionIfNeeded()
         }
         heartbeat()
@@ -479,19 +492,26 @@ internal class AirsignalSdk private constructor(
         if (!sessionActive) {
             return
         }
-        lastBackgroundedAtMs = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        lastBackgroundedAtMs = now
+        storage.lastSessionBackgroundedAtMs = now
         pendingEndSession?.let { mainHandler.removeCallbacks(it) }
         val end = Runnable {
             pendingEndSession = null
-            endSessionIfNeeded()
+            endSessionIfNeeded(blocking = false)
         }
         pendingEndSession = end
         mainHandler.postDelayed(end, SESSION_GRACE_MS)
     }
 
+    fun flushSessionEnd() {
+        pendingEndSession?.let { mainHandler.removeCallbacks(it) }
+        pendingEndSession = null
+        endSessionIfNeeded(blocking = true)
+    }
+
     fun getPushSubscription(): Map<String, Any?> = storage.subscriptionMap()
 
-    /** Whether the host process is currently in the foreground. */
     fun isAppInForeground(): Boolean = isInForeground
 
     fun log(level: String, message: String) {
@@ -511,77 +531,100 @@ internal class AirsignalSdk private constructor(
 
     private fun startSessionIfNeeded() {
         val id = storage.subscriberId ?: return
-        // Duplicate start: ignore while a session is already open.
+        val subscriptionId = storage.subscriptionId
+        if (subscriptionId.isBlank()) {
+            return
+        }
         if (sessionActive) {
             return
         }
         sessionActive = true
         sessionStartedAtMs = System.currentTimeMillis()
         lastBackgroundedAtMs = 0L
-        val body = sessionEventBody(type = "start")
+        storage.activeSessionStartedAtMs = sessionStartedAtMs
+        storage.lastSessionBackgroundedAtMs = 0L
+        val body = AirsignalSessionPayload.build(type = "start", subscriptionId = subscriptionId)
         executor.execute {
             try {
                 apiOrNull()?.recordSession(id, body)
-                log("verbose", "session start")
+                log("info", "session start subscriptionId=${subscriptionId.take(8)}…")
             } catch (e: AirsignalHttpException) {
-                log("warn", "session start failed: HTTP ${e.statusCode}")
+                log("warn", "session start failed: HTTP ${e.statusCode} ${e.code ?: ""}".trim())
             } catch (e: Exception) {
-                // Best-effort: log only; never crash the host.
                 log("warn", "session start failed: ${e.message}")
             }
         }
     }
 
-    private fun endSessionIfNeeded() {
-        val id = storage.subscriberId ?: return
-        if (!sessionActive) {
+    private fun endSessionIfNeeded(blocking: Boolean) {
+        val started =
+            when {
+                sessionActive && sessionStartedAtMs > 0L -> sessionStartedAtMs
+                storage.activeSessionStartedAtMs > 0L -> storage.activeSessionStartedAtMs
+                else -> 0L
+            }
+        if (started <= 0L && !sessionActive) {
             return
         }
-        val started = sessionStartedAtMs
-        sessionActive = false
-        sessionStartedAtMs = 0L
+        val id = storage.subscriberId
+        val subscriptionId = storage.subscriptionId
         val nowMs = System.currentTimeMillis()
-        // SDK-internal only — hosts never pass or see duration.
-        // Per-device usage: durationSeconds = max(0, (nowMs - sessionStartedAtMs) / 1000).
-        // Server user total session duration = SUM(all device usages); do not send usageSeconds.
-        val durationSeconds =
-            if (started > 0L) {
-                ((nowMs - started) / 1000L).coerceAtLeast(0L)
-            } else {
-                0L
-            }
-        val body = sessionEventBody(type = "end", durationSeconds = durationSeconds)
-        executor.execute {
+        val durationSeconds = AirsignalSessionPayload.durationSeconds(started, nowMs)
+        clearSessionState()
+        if (id.isNullOrBlank() || subscriptionId.isBlank()) {
+            log("warn", "session end skipped: missing subscriberId/subscriptionId")
+            return
+        }
+        val body =
+            AirsignalSessionPayload.build(
+                type = "end",
+                subscriptionId = subscriptionId,
+                durationSeconds = durationSeconds,
+            )
+        val post = {
             try {
                 apiOrNull()?.recordSession(id, body)
-                log("verbose", "session end duration=${durationSeconds}s")
+                log("info", "session end duration=${durationSeconds}s")
             } catch (e: AirsignalHttpException) {
-                log("warn", "session end failed: HTTP ${e.statusCode}")
+                log("warn", "session end failed: HTTP ${e.statusCode} ${e.code ?: ""}".trim())
             } catch (e: Exception) {
                 log("warn", "session end failed: ${e.message}")
             }
         }
+        if (blocking) {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            executor.execute {
+                try {
+                    post()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            try {
+                latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        } else {
+            executor.execute { post() }
+        }
     }
 
-    /**
-     * Builds a `/sessions` body.
-     * - Always includes internal [subscriptionId] when known (omit key if blank — never JSON null).
-     * - End events send [durationSeconds] for **this device only**; server sums across devices.
-     */
-    private fun sessionEventBody(
-        type: String,
-        durationSeconds: Long? = null,
-    ): JSONObject {
-        return JSONObject().apply {
-            put("type", type)
-            val subscriptionId = storage.subscriptionId
-            if (subscriptionId.isNotBlank()) {
-                put("subscriptionId", subscriptionId)
-            }
-            if (durationSeconds != null) {
-                put("durationSeconds", durationSeconds)
-            }
+    private fun finalizeOrphanedSessionIfNeeded() {
+        if (sessionActive) {
+            return
         }
+        if (storage.activeSessionStartedAtMs <= 0L) {
+            return
+        }
+        endSessionIfNeeded(blocking = false)
+    }
+
+    private fun clearSessionState() {
+        sessionActive = false
+        sessionStartedAtMs = 0L
+        lastBackgroundedAtMs = 0L
+        storage.clearActiveSession()
     }
 
     private fun fetchTokenAndSync() {
@@ -619,7 +662,7 @@ internal class AirsignalSdk private constructor(
         }
     }
 
-    private fun ensurePushBootstrap(): Boolean {
+    private fun ensurePushBootstrap(rethrowCollectAuth: Boolean = false): Boolean {
         val client = apiOrNull()
         if (client != null) {
             try {
@@ -630,6 +673,15 @@ internal class AirsignalSdk private constructor(
                     return AirsignalPushBootstrap.ensureInitialized(context, options)
                 }
                 log("error", "Incomplete push client config from Airsignal")
+            } catch (e: AirsignalHttpException) {
+                if (e.isCollectAuthFailure) {
+                    log("error", "Collect auth failed: ${e.code} — ${e.message}")
+                    if (rethrowCollectAuth) {
+                        throw e
+                    }
+                    return false
+                }
+                log("warn", "Push client config fetch failed: ${e.message}")
             } catch (e: Exception) {
                 log("warn", "Push client config fetch failed: ${e.message}")
             }
@@ -669,7 +721,7 @@ internal class AirsignalSdk private constructor(
 
     /**
      * POST /v1/subscribers upsert — no tags/aliases.
-     * Always resends public [subscriberId] + internal [subscriptionId].
+     * Always resends public [subscriberId] + internal push [subscriptionId].
      */
     private fun syncSubscription() {
         // Rehydrate if a push woke the process before Dart initialize().
@@ -716,7 +768,7 @@ internal class AirsignalSdk private constructor(
                             storage.email?.let { put("email", it) }
                             storage.name?.let { put("name", it) }
                             storage.phone?.let { put("phone", it) }
-                            put("pushToken", latestToken)
+                            AirsignalIdentityParser.putTokenFields(this, latestToken)
                             put("pushEnabled", storage.pushEnabled)
                             put("device", device)
                         }
@@ -725,20 +777,22 @@ internal class AirsignalSdk private constructor(
                     persistIdentityFromResponse(response)
 
                     try {
-                        val attach =
-                            client.attachDevice(
-                                JSONObject().apply {
-                                    storage.subscriberId?.let { put("subscriberId", it) }
-                                    put("subscriptionId", storage.subscriptionId)
-                                    storage.externalId?.let { put("externalId", it) }
-                                    put("pushToken", latestToken)
-                                    put("pushEnabled", storage.pushEnabled)
-                                    put("device", device)
-                                },
-                            )
-                        persistDeviceId(attach)
+                        val attachBody =
+                            JSONObject().apply {
+                                storage.subscriberId?.let { put("subscriberId", it) }
+                                put("subscriptionId", storage.subscriptionId)
+                                put("channel", "push")
+                                storage.externalId?.let { put("externalId", it) }
+                                AirsignalIdentityParser.putTokenFields(this, latestToken)
+                                put("pushEnabled", storage.pushEnabled)
+                                put("device", device)
+                            }
+                        val attach = client.upsertSubscription(attachBody)
+                        persistIdentityFromResponse(attach)
+                    } catch (e: AirsignalHttpException) {
+                        handleUpsertSubscriptionError(e)
                     } catch (e: Exception) {
-                        log("warn", "attachDevice fallback: ${e.message}")
+                        log("warn", "upsertSubscription soft fail: ${e.message}")
                     }
 
                     log("info", "user synced")
@@ -758,31 +812,46 @@ internal class AirsignalSdk private constructor(
         }
     }
 
-    private fun persistIdentityFromResponse(response: JSONObject) {
-        val subscriber = response.optJSONObject("subscriber") ?: response
-        val id = subscriber.optString("id", "")
-        if (id.isNotBlank()) {
-            storage.subscriberId = id
+    /**
+     * Soft-handle subscription attach failures.
+     * - 409 `pushTokenInUse` → refresh token and queue another sync
+     * - 5xx / 502 → warn only (best-effort; never fails initialize)
+     * - other 4xx with `error.code` → typed warn
+     */
+    private fun handleUpsertSubscriptionError(e: AirsignalHttpException) {
+        if (AirsignalApiErrorParser.isPushTokenInUse(e.code, e.statusCode)) {
+            log("warn", "pushTokenInUse — refreshing push token and retrying sync")
+            storage.pushToken = null
+            pendingResync.set(true)
+            fetchTokenAndSync()
+            return
         }
-        val device = response.optJSONObject("device")
-        if (device != null) {
-            persistDeviceId(device)
+        if (e.statusCode >= 500) {
+            log("warn", "upsertSubscription soft fail (HTTP ${e.statusCode}): ${e.message}")
+            return
+        }
+        val code = e.code
+        if (!code.isNullOrBlank()) {
+            log("warn", "upsertSubscription failed ($code): ${e.message}")
+        } else {
+            log("warn", "upsertSubscription soft fail: ${e.message}")
         }
     }
 
-    private fun persistDeviceId(obj: JSONObject) {
-        val sid =
-            obj.optString("subscriptionId", "").ifBlank {
-                obj.optString("id", "")
-            }
-        if (sid.isNotBlank()) {
-            storage.subscriptionId = sid
+    private fun persistIdentityFromResponse(response: JSONObject) {
+        val parsed = AirsignalIdentityParser.parseUpsertResponse(response)
+        if (!parsed.subscriberId.isNullOrBlank()) {
+            storage.subscriberId = parsed.subscriberId
         }
-        if (storage.subscriberId.isNullOrBlank()) {
-            val sub = obj.optString("subscriberId", "")
-            if (sub.isNotBlank()) {
-                storage.subscriberId = sub
-            }
+        if (!parsed.pushSubscriptionId.isNullOrBlank()) {
+            storage.subscriptionId = parsed.pushSubscriptionId
+        }
+        if (!parsed.emailSubscriptionId.isNullOrBlank()) {
+            storage.emailSubscriptionId = parsed.emailSubscriptionId
+        }
+        if (!parsed.pushToken.isNullOrBlank() && storage.pushToken.isNullOrBlank()) {
+            // Only fill a missing local token from the server — never overwrite a fresher device token.
+            storage.pushToken = parsed.pushToken
         }
     }
 
@@ -800,7 +869,7 @@ internal class AirsignalSdk private constructor(
                         if (subscriptionId.isNotBlank()) {
                             put("subscriptionId", subscriptionId)
                         }
-                        storage.pushToken?.let { put("pushToken", it) }
+                        storage.pushToken?.let { AirsignalIdentityParser.putTokenFields(this, it) }
                         put("pushEnabled", storage.pushEnabled)
                         put("device", DeviceCollector.collect(context, sdkVersion))
                     }

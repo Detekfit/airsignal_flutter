@@ -5,10 +5,11 @@ import android.content.SharedPreferences
 import java.util.UUID
 
 /**
- * Local persistence for subscriber id, **internal** device UUID, and profile meta.
+ * Local persistence for subscriber id, **internal** subscription UUIDs, and profile meta.
  *
  * - [subscriberId] — public (send targeting / dashboard); exposed to host apps
- * - [subscriptionId] — SDK-internal device UUID only; never exposed via MethodChannel
+ * - [subscriptionId] — SDK-internal **push** subscription UUID; never exposed via MethodChannel
+ * - [emailSubscriptionId] — optional email-channel subscription UUID; never exposed
  *
  * Soft-unsubscribe only — never hard-deletes server records from the SDK.
  */
@@ -35,7 +36,7 @@ internal class AirsignalStorage(context: Context) {
         }
 
     /**
-     * SDK-internal device UUID (`subscriptionId` in Airsignal JSON).
+     * SDK-internal **push** subscription UUID (`subscriptionId` in Airsignal JSON).
      * Generated once per install/app and resent on upsert for device uniqueness.
      */
     var subscriptionId: String
@@ -53,6 +54,20 @@ internal class AirsignalStorage(context: Context) {
                 return
             }
             prefs.edit().putString(KEY_SUBSCRIPTION_ID, value).apply()
+        }
+
+    /**
+     * Optional email-channel subscription UUID from upsert (`channels.email` /
+     * `subscriptions[]` where `channel=email`). Never exposed to host apps.
+     */
+    var emailSubscriptionId: String?
+        get() = prefs.getString(KEY_EMAIL_SUBSCRIPTION_ID, null)
+        set(value) {
+            if (value.isNullOrEmpty()) {
+                prefs.edit().remove(KEY_EMAIL_SUBSCRIPTION_ID).apply()
+            } else {
+                prefs.edit().putString(KEY_EMAIL_SUBSCRIPTION_ID, value).apply()
+            }
         }
 
     var externalId: String?
@@ -125,22 +140,47 @@ internal class AirsignalStorage(context: Context) {
             }
         }
 
-    /** Persist foreground tray preference across process restarts. */
+    /** Persist foreground tray preference across process restarts (default true). */
     var showNotificationOnForeground: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION_ON_FOREGROUND, false)
+        get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION_ON_FOREGROUND, true)
         set(value) =
             prefs.edit().putBoolean(KEY_SHOW_NOTIFICATION_ON_FOREGROUND, value).apply()
-
-    /** When true, body clicks open http(s) launchUrl in the system browser. */
-    var openLaunchUrlAutomatically: Boolean
-        get() = prefs.getBoolean(KEY_OPEN_LAUNCH_URL_AUTOMATICALLY, true)
-        set(value) =
-            prefs.edit().putBoolean(KEY_OPEN_LAUNCH_URL_AUTOMATICALLY, value).apply()
 
     /** Whether the host has been shown the POST_NOTIFICATIONS prompt at least once. */
     var permissionPrompted: Boolean
         get() = prefs.getBoolean(KEY_PERMISSION_PROMPTED, false)
         set(value) = prefs.edit().putBoolean(KEY_PERMISSION_PROMPTED, value).apply()
+
+    var activeSessionStartedAtMs: Long
+        get() = prefs.getLong(KEY_SESSION_STARTED_AT_MS, 0L)
+        set(value) {
+            val editor = prefs.edit()
+            if (value <= 0L) {
+                editor.remove(KEY_SESSION_STARTED_AT_MS)
+            } else {
+                editor.putLong(KEY_SESSION_STARTED_AT_MS, value)
+            }
+            editor.commit()
+        }
+
+    var lastSessionBackgroundedAtMs: Long
+        get() = prefs.getLong(KEY_SESSION_BACKGROUNDED_AT_MS, 0L)
+        set(value) {
+            val editor = prefs.edit()
+            if (value <= 0L) {
+                editor.remove(KEY_SESSION_BACKGROUNDED_AT_MS)
+            } else {
+                editor.putLong(KEY_SESSION_BACKGROUNDED_AT_MS, value)
+            }
+            editor.commit()
+        }
+
+    fun clearActiveSession() {
+        prefs.edit()
+            .remove(KEY_SESSION_STARTED_AT_MS)
+            .remove(KEY_SESSION_BACKGROUNDED_AT_MS)
+            .commit()
+    }
 
     fun savePushClientOptions(
         apiKey: String,
@@ -182,12 +222,13 @@ internal class AirsignalStorage(context: Context) {
     }
 
     fun clearIdentity() {
-        // Clears profile fields only. Never removes subscriberId / subscriptionId.
+        // Clears profile fields only. Never removes subscriberId / push subscriptionId.
         prefs.edit()
             .remove(KEY_EXTERNAL_ID)
             .remove(KEY_EMAIL)
             .remove(KEY_NAME)
             .remove(KEY_PHONE)
+            .remove(KEY_EMAIL_SUBSCRIPTION_ID)
             .apply()
     }
 
@@ -215,6 +256,7 @@ internal class AirsignalStorage(context: Context) {
         private const val KEY_API_BASE_URL = "apiBaseUrl"
         private const val KEY_SUBSCRIBER_ID = "subscriberId"
         private const val KEY_SUBSCRIPTION_ID = "subscriptionId"
+        private const val KEY_EMAIL_SUBSCRIPTION_ID = "emailSubscriptionId"
         private const val KEY_EXTERNAL_ID = "externalId"
         private const val KEY_EMAIL = "email"
         private const val KEY_NAME = "name"
@@ -223,8 +265,9 @@ internal class AirsignalStorage(context: Context) {
         private const val KEY_EXPLICIT_OPT_OUT = "explicitlyOptedOut"
         private const val KEY_FCM_TOKEN = "fcmToken"
         private const val KEY_SHOW_NOTIFICATION_ON_FOREGROUND = "showNotificationOnForeground"
-        private const val KEY_OPEN_LAUNCH_URL_AUTOMATICALLY = "openLaunchUrlAutomatically"
         private const val KEY_PERMISSION_PROMPTED = "permissionPrompted"
+        private const val KEY_SESSION_STARTED_AT_MS = "activeSessionStartedAtMs"
+        private const val KEY_SESSION_BACKGROUNDED_AT_MS = "lastSessionBackgroundedAtMs"
         private const val KEY_FB_API_KEY = "firebaseApiKey"
         private const val KEY_FB_APP_ID = "firebaseAppId"
         private const val KEY_FB_PROJECT_ID = "firebaseProjectId"

@@ -24,7 +24,7 @@ import kotlin.math.pow
  * - POST /subscribers/{id}/unsubscribe[?pushOnly=true]
  * - PUT/DELETE /subscribers/{id}/tags
  * - PUT/DELETE /subscribers/{id}/aliases[/{key}]
- * - POST /devices (optional attach)
+ * - POST /subscriptions (push-channel attach after upsert)
  *
  * Engagement:
  * - POST /notifications/{notifyNotificationId}/events
@@ -42,7 +42,7 @@ internal class AirsignalApiClient(
         return requestJson("GET", "/config/push", body = null, retryable = true)
     }
 
-    /** Upsert subscriber + optional push token + device. No tags/aliases here. */
+    /** Upsert subscriber + optional push token + device metadata. No tags/aliases here. */
     fun upsertSubscriber(body: JSONObject): JSONObject {
         return requestJson("POST", "/subscribers", body, retryable = true)
     }
@@ -126,8 +126,12 @@ internal class AirsignalApiClient(
         )
     }
 
-    fun attachDevice(body: JSONObject): JSONObject {
-        return requestJson("POST", "/devices", body, retryable = true)
+    /**
+     * Upsert a channel subscription (typically push).
+     * Live preferred route: `POST /v1/subscriptions` only (no `/devices`).
+     */
+    fun upsertSubscription(body: JSONObject): JSONObject {
+        return requestJson("POST", "/subscriptions", body, retryable = true)
     }
 
     /**
@@ -220,14 +224,14 @@ internal class AirsignalApiClient(
                 } ?: ""
 
             if (status !in 200..299) {
-                throw AirsignalHttpException(status, responseBody)
+                throw AirsignalHttpException.fromResponse(status, responseBody)
             }
 
             if (responseBody.isBlank()) {
                 if (allowEmpty) {
                     return JSONObject()
                 }
-                throw AirsignalHttpException(status, "Empty response body")
+                throw AirsignalHttpException.fromResponse(status, "Empty response body")
             }
 
             return JSONObject(responseBody)
@@ -246,7 +250,39 @@ internal class AirsignalApiClient(
     }
 }
 
+/**
+ * HTTP failure from Airsignal collect/engagement.
+ *
+ * [code] is the machine-readable API `error.code` when present (e.g. `appNotFound`).
+ * [message] never embeds raw response bodies (redaction / host DX).
+ */
 internal class AirsignalHttpException(
     val statusCode: Int,
-    val body: String,
-) : Exception("Airsignal API failed with status $statusCode")
+    val code: String? = null,
+    override val message: String,
+) : Exception(message) {
+    val isCollectAuthFailure: Boolean
+        get() = AirsignalApiErrorParser.isCollectAuthCode(code)
+
+    companion object {
+        fun fromResponse(statusCode: Int, responseBody: String): AirsignalHttpException {
+            val parsed = AirsignalApiErrorParser.parse(responseBody)
+            val code = parsed.code
+            val message =
+                when {
+                    code != null && AirsignalApiErrorParser.isCollectAuthCode(code) ->
+                        parsed.message?.takeIf { it.isNotBlank() }
+                            ?: AirsignalApiErrorParser.defaultMessage(code)
+                    code != null ->
+                        parsed.message?.takeIf { it.isNotBlank() }
+                            ?: "Airsignal API failed with status $statusCode ($code)"
+                    else -> "Airsignal API failed with status $statusCode"
+                }
+            return AirsignalHttpException(
+                statusCode = statusCode,
+                code = code,
+                message = message,
+            )
+        }
+    }
+}

@@ -95,7 +95,7 @@ class AirsignalFlutterPlugin :
             "initialize" -> {
                 val appId = call.argument<String>("appId")?.trim().orEmpty()
                 val apiBaseUrl = call.argument<String>("apiBaseUrl")?.trim().orEmpty()
-                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.4.0"
+                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.4.1"
                 if (appId.isEmpty() || apiBaseUrl.isEmpty()) {
                     result.error(
                         "invalid_args",
@@ -109,17 +109,21 @@ class AirsignalFlutterPlugin :
                     sdk.setLogLevel(logLevel)
                 }
                 sdk.showNotificationOnForeground =
-                    call.argument<Boolean>("showNotificationOnForeground") ?: false
-                sdk.openLaunchUrlAutomatically =
-                    call.argument<Boolean>("openLaunchUrlAutomatically") ?: true
+                    call.argument<Boolean>("showNotificationOnForeground") ?: true
                 ensureDefaultChannel(ctx)
                 bg.execute {
                     try {
                         sdk.initialize(appId, apiBaseUrl, sdkVersion)
                         mainHandler.post {
                             dartReady = true
-                            flushPendingClick()
                             result.success(null)
+                            mainHandler.post { flushPendingClick() }
+                        }
+                    } catch (e: AirsignalHttpException) {
+                        val code = e.code?.takeIf { AirsignalApiErrorParser.isCollectAuthCode(it) }
+                            ?: "initialize_failed"
+                        mainHandler.post {
+                            result.error(code, e.message, null)
                         }
                     } catch (e: Exception) {
                         mainHandler.post {
@@ -315,6 +319,13 @@ class AirsignalFlutterPlugin :
                 result.success(null)
             }
 
+            "flushSessionEnd" -> {
+                bg.execute {
+                    sdk.flushSessionEnd()
+                    mainHandler.post { result.success(null) }
+                }
+            }
+
             "getPlatformVersion" -> result.success("Android ${Build.VERSION.RELEASE}")
 
             else -> result.notImplemented()
@@ -353,6 +364,7 @@ class AirsignalFlutterPlugin :
     }
 
     override fun onDetachedFromActivity() {
+        applicationContext?.let { AirsignalSdk.getInstance(it).flushSessionEnd() }
         detachActivity()
     }
 
@@ -601,7 +613,7 @@ class AirsignalFlutterPlugin :
                 pendingLaunchPayload = safe
             }
             if (actionId.isNullOrBlank()) {
-                maybeOpenLaunchUrl(safe)
+                mainHandler.post { maybeOpenLaunchUrl(safe) }
             }
         }
     }

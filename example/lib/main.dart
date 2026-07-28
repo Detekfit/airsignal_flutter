@@ -38,8 +38,8 @@ Future<void> main() async {
   });
 
   // Always uses https://api.airsignal.dev
-  // showNotificationOnForeground: true → tray banner while app is open too.
-  await Airsignal.initialize(appId: appId, showNotificationOnForeground: true);
+  // showNotificationOnForeground defaults to true (tray while app is open).
+  await Airsignal.initialize(appId: appId);
 
   runApp(AirsignalExampleApp(appId: appId));
 }

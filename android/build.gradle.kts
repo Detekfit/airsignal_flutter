@@ -69,4 +69,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testImplementation("org.mockito:mockito-core:5.0.0")
+    // Real org.json for JVM unit tests (Android stub throws "not mocked").
+    testImplementation("org.json:json:20240303")
 }

@@ -77,19 +77,16 @@ class Airsignal with WidgetsBindingObserver {
   /// [appId] is required. The SDK always talks to [apiBaseUrl]
   /// (`https://api.airsignal.dev`).
   ///
-  /// [showNotificationOnForeground] defaults to `false`: while the app is
-  /// open, pushes are still **received** (use
-  /// [AirsignalNotifications.addForegroundWillDisplayListener]) but no system
-  /// tray banner is posted. Set `true` to also show a tray notification in
-  /// the foreground (background/killed always show when the OS delivers them).
+  /// [showNotificationOnForeground] defaults to `true`: while the app is
+  /// open, pushes still fire Dart will-display listeners and also post a
+  /// system tray banner. Set `false` to receive foreground pushes without
+  /// a tray banner (background/killed always show when the OS delivers them).
   ///
-  /// [openLaunchUrlAutomatically] defaults to `true`: after a body click,
-  /// http(s) `launchUrl` opens in the system browser. Set `false` to handle
-  /// URLs yourself in a click listener.
+  /// Body-click `https` `launchUrl` values always open in the system browser
+  /// (not configurable).
   static Future<void> initialize({
     required String appId,
-    bool showNotificationOnForeground = false,
-    bool openLaunchUrlAutomatically = true,
+    bool showNotificationOnForeground = true,
     @visibleForTesting AirsignalPlatform? platform,
   }) async {
     if (_initialized) {
@@ -130,7 +127,6 @@ class Airsignal with WidgetsBindingObserver {
         apiBaseUrl: apiBaseUrl,
         logLevel: AirsignalDebug.instance.logLevel,
         showNotificationOnForeground: showNotificationOnForeground,
-        openLaunchUrlAutomatically: openLaunchUrlAutomatically,
       );
 
       try {
@@ -220,8 +216,11 @@ class Airsignal with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       unawaited(_platform.appResumed());
-    } else if (state == AppLifecycleState.paused) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       unawaited(_platform.appPaused());
+    } else if (state == AppLifecycleState.detached) {
+      unawaited(_platform.flushSessionEnd());
     }
   }
 

@@ -18,8 +18,7 @@ abstract class AirsignalPlatform {
     required String appId,
     required String apiBaseUrl,
     AirsignalLogLevel? logLevel,
-    bool showNotificationOnForeground = false,
-    bool openLaunchUrlAutomatically = true,
+    bool showNotificationOnForeground = true,
   }) {
     throw UnimplementedError('initialize() has not been implemented.');
   }
@@ -92,7 +91,7 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('optIn() has not been implemented.');
   }
 
-  /// Subscription snapshot from native storage (no device UUID).
+  /// Subscription snapshot from native storage (no internal subscription UUIDs).
   Future<AirsignalPushSubscription> getPushSubscription() {
     throw UnimplementedError('getPushSubscription() has not been implemented.');
   }
@@ -110,6 +109,11 @@ abstract class AirsignalPlatform {
   /// App paused — native ends the active session (duration computed on-device).
   Future<void> appPaused() {
     throw UnimplementedError('appPaused() has not been implemented.');
+  }
+
+  /// Flushes a pending session end immediately (process detach / kill).
+  Future<void> flushSessionEnd() {
+    throw UnimplementedError('flushSessionEnd() has not been implemented.');
   }
 
   /// Returns a notification that launched the app (cold start), if any.
@@ -185,6 +189,13 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
     try {
       return await _channel.invokeMethod<T>(method, args);
     } on PlatformException catch (e) {
+      if (AirsignalErrorCode.isCollectAuth(e.code)) {
+        throw AirsignalCollectAuthException(
+          code: e.code,
+          message: e.message ?? AirsignalErrorCode.defaultMessage(e.code),
+          cause: e,
+        );
+      }
       throw AirsignalPlatformException(
         e.message ?? 'Platform call failed: $method',
         code: e.code,
@@ -203,8 +214,7 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
     required String appId,
     required String apiBaseUrl,
     AirsignalLogLevel? logLevel,
-    bool showNotificationOnForeground = false,
-    bool openLaunchUrlAutomatically = true,
+    bool showNotificationOnForeground = true,
   }) async {
     _ensureHandler();
     await _invoke<void>('initialize', <String, dynamic>{
@@ -213,7 +223,6 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
       'sdkVersion': airsignalSdkVersion,
       'logLevel': (logLevel ?? AirsignalDebug.instance.logLevel).name,
       'showNotificationOnForeground': showNotificationOnForeground,
-      'openLaunchUrlAutomatically': openLaunchUrlAutomatically,
     });
   }
 
@@ -309,6 +318,11 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   @override
   Future<void> appPaused() async {
     await _invoke<void>('appPaused');
+  }
+
+  @override
+  Future<void> flushSessionEnd() async {
+    await _invoke<void>('flushSessionEnd');
   }
 
   @override

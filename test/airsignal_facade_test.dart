@@ -17,8 +17,7 @@ class _FakePlatform extends AirsignalPlatform {
     required String appId,
     required String apiBaseUrl,
     AirsignalLogLevel? logLevel,
-    bool showNotificationOnForeground = false,
-    bool openLaunchUrlAutomatically = true,
+    bool showNotificationOnForeground = true,
   }) async {
     calls.add('initialize');
     if (logLevel != null) {
@@ -26,9 +25,8 @@ class _FakePlatform extends AirsignalPlatform {
     }
     if (showNotificationOnForeground) {
       calls.add('initialize.showNotificationOnForeground:true');
-    }
-    if (!openLaunchUrlAutomatically) {
-      calls.add('initialize.openLaunchUrlAutomatically:false');
+    } else {
+      calls.add('initialize.showNotificationOnForeground:false');
     }
     lastAppId = appId;
     lastApiBaseUrl = apiBaseUrl;
@@ -152,18 +150,18 @@ void main() {
     );
     expect(
       fake.calls.contains('initialize.showNotificationOnForeground:true'),
-      isFalse,
+      isTrue,
     );
   });
 
-  test('initialize can enable foreground tray notifications', () async {
+  test('initialize can disable foreground tray notifications', () async {
     await Airsignal.initialize(
       appId: 'app_1',
-      showNotificationOnForeground: true,
+      showNotificationOnForeground: false,
       platform: fake,
     );
     expect(
-      fake.calls.contains('initialize.showNotificationOnForeground:true'),
+      fake.calls.contains('initialize.showNotificationOnForeground:false'),
       isTrue,
     );
   });
@@ -236,4 +234,50 @@ void main() {
   test('sdk version constant is semver-ish', () {
     expect(airsignalSdkVersion, matches(RegExp(r'^\d+\.\d+\.\d+')));
   });
+
+  test('collect auth error codes are stable camelCase', () {
+    expect(AirsignalErrorCode.invalidAppId, 'invalidAppId');
+    expect(AirsignalErrorCode.appNotFound, 'appNotFound');
+    expect(AirsignalErrorCode.appDisabled, 'appDisabled');
+    expect(AirsignalErrorCode.isCollectAuth('appNotFound'), isTrue);
+    expect(AirsignalErrorCode.isCollectAuth('app_not_found'), isFalse);
+
+    final err = const AirsignalCollectAuthException(
+      code: AirsignalErrorCode.appNotFound,
+      message: 'Airsignal app not found for the given app id.',
+    );
+    expect(err.isAppNotFound, isTrue);
+    expect(err.isInvalidAppId, isFalse);
+    expect(err.code, AirsignalErrorCode.appNotFound);
+  });
+
+  test('initialize surfaces collect auth failure from platform', () async {
+    final failing = _FailingAuthPlatform();
+    await expectLater(
+      Airsignal.initialize(appId: 'app_missing', platform: failing),
+      throwsA(
+        isA<AirsignalCollectAuthException>().having(
+          (e) => e.code,
+          'code',
+          AirsignalErrorCode.appNotFound,
+        ),
+      ),
+    );
+    expect(Airsignal.isInitialized, isFalse);
+  });
+}
+
+class _FailingAuthPlatform extends _FakePlatform {
+  @override
+  Future<void> initialize({
+    required String appId,
+    required String apiBaseUrl,
+    AirsignalLogLevel? logLevel,
+    bool showNotificationOnForeground = true,
+  }) async {
+    throw const AirsignalCollectAuthException(
+      code: AirsignalErrorCode.appNotFound,
+      message: 'Airsignal app not found for the given app id.',
+    );
+  }
 }

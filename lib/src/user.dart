@@ -48,7 +48,7 @@ class AirsignalUser {
 
   /// Links [externalId] to the **current** device subscriber (identity only).
   ///
-  /// Native upsert always includes persisted `subscriberId` + internal
+  /// Native upsert always includes persisted `subscriberId` + internal push
   /// `subscriptionId` (and push token when known).
   ///
   /// ```dart
