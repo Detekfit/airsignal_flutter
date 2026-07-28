@@ -106,12 +106,6 @@ internal class AirsignalSdk private constructor(
         emitSubscription()
     }
 
-    fun logout() {
-        storage.explicitlyOptedOut = true
-        storage.pushEnabled = false
-        softUnsubscribeOnly(pushOnly = true)
-    }
-
     fun setEmail(email: String) {
         storage.email = email.ifBlank { null }
         if (!storage.fcmToken.isNullOrBlank()) {
@@ -238,22 +232,6 @@ internal class AirsignalSdk private constructor(
                 log("info", "tags removed")
             } catch (e: Exception) {
                 log("error", "removeTags failed: ${e.message}")
-            }
-        }
-    }
-
-    fun addAlias(key: String, value: String) {
-        val id = storage.subscriberId
-        if (id == null) {
-            log("warn", "addAlias skipped: no subscriberId yet")
-            return
-        }
-        executor.execute {
-            try {
-                apiOrNull()?.putAlias(id, key, value)
-                log("info", "alias set key=$key")
-            } catch (e: Exception) {
-                log("error", "addAlias failed: ${e.message}")
             }
         }
     }

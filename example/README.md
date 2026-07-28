@@ -24,6 +24,6 @@ No `google-services.json` and no `firebase_messaging` — native loads FCM confi
 ## Identity
 
 ```dart
-await Airsignal.setExternalId('user_123'); // link externalId → current subscriberId
-await Airsignal.logout(); // push soft-unsubscribe only; keeps externalId
+await Airsignal.user.setExternalId('user_123'); // link externalId → current subscriberId
+await Airsignal.optOut(); // push soft-unsubscribe only; keeps externalId
 ```

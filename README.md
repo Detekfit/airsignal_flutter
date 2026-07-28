@@ -63,16 +63,14 @@ await Airsignal.notifications.requestPermission(true);
 // granted → native registers FCM token with pushEnabled: true
 // denied  → soft-unsubscribe push only (?pushOnly=true)
 
-await Airsignal.setExternalId('user_123');
+await Airsignal.user.setExternalId('user_123');
 // links externalId to the current subscriberId (identity — not auth)
 
-await Airsignal.user.addTag(key: 'plan', value: 'pro');
 await Airsignal.user.addTags({'plan': 'pro', 'cohort': 'beta'});
 await Airsignal.user.addTags(['vip', 'beta']);
-await Airsignal.user.addAlias(key: 'facebookId', value: '102938');
-await Airsignal.user.addAliases({'shopifyId': '55'});
+await Airsignal.user.addAliases({'facebookId': '102938', 'shopifyId': '55'});
 
-await Airsignal.logout();
+await Airsignal.optOut();
 // soft-unsubscribe push only — externalId / subscriberId stay
 ```
 
@@ -119,12 +117,12 @@ Android-first. The iOS plugin exposes the same MethodChannel methods as a stub s
 
 ```dart
 Airsignal.initialize(appId:, apiBaseUrl:)
-Airsignal.setExternalId(id) / Airsignal.logout
+Airsignal.user.setExternalId(id)
 Airsignal.user.subscriberId / externalId
 Airsignal.user.setEmail / setName / setPhone
-Airsignal.user.addTag(key: 'plan', value: 'pro') | addTags({'a': 'b'}) | addTags(['vip'])
+Airsignal.user.addTags({'plan': 'pro'}) | addTags(['vip'])
 Airsignal.user.removeTags(keys: [...]) | removeTags(values: [...])
-Airsignal.user.addAlias(key: 'facebookId', value: '102938') | addAliases({...})
+Airsignal.user.addAliases({'facebookId': '102938'})
 Airsignal.user.removeAlias(key)
 Airsignal.notifications.requestPermission
 Airsignal.notifications.addClickListener

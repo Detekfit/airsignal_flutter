@@ -123,15 +123,20 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 8),
           FilledButton.tonal(
             onPressed: () => _run('setExternalId', () async {
-              await Airsignal.setExternalId(_externalIdController.text);
+              await Airsignal.user.setExternalId(_externalIdController.text);
               await Future<void>.delayed(const Duration(seconds: 2));
             }),
             child: const Text('2. setExternalId (link identity)'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
-            onPressed: () => _run('logout', Airsignal.logout),
-            child: const Text('Logout (push soft-unsubscribe)'),
+            onPressed: () => _run('optOut', Airsignal.optOut),
+            child: const Text('optOut (push soft-unsubscribe)'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => _run('optIn', Airsignal.optIn),
+            child: const Text('optIn'),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -156,7 +161,9 @@ class _HomePageState extends State<HomePage> {
             child: const Text('Save profile'),
           ),
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: () => _run('optOut', Airsignal.optOut), child: const Text('Soft unsubscribe (optOut)')),
+          OutlinedButton(onPressed: () => _run('refresh', () async {
+            await Airsignal.refreshPushSubscription();
+          }), child: const Text('Refresh subscription')),
         ],
       ),
     );

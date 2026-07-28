@@ -27,9 +27,6 @@ class _FakePlatform extends AirsignalPlatform {
       calls.add('setExternalId:$externalId');
 
   @override
-  Future<void> logout() async => calls.add('logout');
-
-  @override
   Future<bool> requestPermission({bool fallbackToSettings = true}) async {
     calls.add('requestPermission');
     return true;
@@ -60,12 +57,10 @@ class _FakePlatform extends AirsignalPlatform {
       calls.add('removeTags:keys=${keys?.join(',')} values=${values?.join(',')}');
 
   @override
-  Future<void> addAlias(String key, String value) async =>
-      calls.add('addAlias:$key=$value');
-
-  @override
   Future<void> addAliases(Map<String, String> aliases) async =>
-      calls.add('addAliases:${aliases.entries.map((e) => '${e.key}=${e.value}').join(',')}');
+      calls.add(
+        'addAliases:${aliases.entries.map((e) => '${e.key}=${e.value}').join(',')}',
+      );
 
   @override
   Future<void> removeAlias(String key) async => calls.add('removeAlias:$key');
@@ -116,7 +111,7 @@ void main() {
 
   test('APIs throw before initialize', () {
     expect(
-      () => Airsignal.setExternalId('user'),
+      () => Airsignal.user.setExternalId('user'),
       throwsA(isA<AirsignalNotInitializedException>()),
     );
   });
@@ -151,26 +146,25 @@ void main() {
     expect(Airsignal.user.subscriberId, 'sub-1');
   });
 
-  test('setExternalId/logout/permission/profile/tags/aliases delegate to native', () async {
+  test('user APIs and optOut/optIn delegate to native (single path each)', () async {
     await Airsignal.initialize(
       appId: 'app_1',
       apiBaseUrl: 'https://airsignal.example.com',
       platform: fake,
     );
 
-    await Airsignal.setExternalId('user_123');
+    await Airsignal.user.setExternalId('user_123');
     await Airsignal.user.setEmail('a@b.com');
     await Airsignal.user.setName('Ami');
     await Airsignal.user.setPhone('+8801');
     await Airsignal.user.addTags({'plan': 'pro'});
     await Airsignal.user.addTags(['vip', 'beta']);
-    await Airsignal.user.addTag(key: 'tier', value: 'gold');
     await Airsignal.user.removeTags(keys: ['plan']);
-    await Airsignal.user.addAlias(key: 'facebookId', value: '102938');
-    await Airsignal.user.addAliases({'shopifyId': '55'});
+    await Airsignal.user.addAliases({'facebookId': '102938', 'shopifyId': '55'});
     await Airsignal.user.removeAlias('facebookId');
     await Airsignal.notifications.requestPermission();
-    await Airsignal.logout();
+    await Airsignal.optOut();
+    await Airsignal.optIn();
 
     expect(
       fake.calls,
@@ -181,13 +175,12 @@ void main() {
         'setPhone:+8801',
         'addTagsMapped:plan',
         'addTagValues:vip,beta',
-        'addTagsMapped:tier',
         'removeTags:keys=plan values=null',
-        'addAlias:facebookId=102938',
-        'addAliases:shopifyId=55',
+        'addAliases:facebookId=102938,shopifyId=55',
         'removeAlias:facebookId',
         'requestPermission',
-        'logout',
+        'optOut',
+        'optIn',
       ]),
     );
   });

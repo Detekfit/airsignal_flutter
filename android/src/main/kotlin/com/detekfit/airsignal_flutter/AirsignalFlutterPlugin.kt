@@ -137,13 +137,6 @@ class AirsignalFlutterPlugin :
                 }
             }
 
-            "logout" -> {
-                bg.execute {
-                    sdk.logout()
-                    mainHandler.post { result.success(null) }
-                }
-            }
-
             "requestPermission" -> requestPermission(sdk, result)
 
             "getPermissionStatus" -> result.success(currentPermissionStatus())
@@ -200,19 +193,6 @@ class AirsignalFlutterPlugin :
                         it?.toString()?.takeIf { s -> s.isNotBlank() }
                     }
                     sdk.removeTags(keys, values)
-                    mainHandler.post { result.success(null) }
-                }
-            }
-
-            "addAlias" -> {
-                val key = call.argument<String>("key")?.trim().orEmpty()
-                val value = call.argument<String>("value")?.trim().orEmpty()
-                if (key.isEmpty() || value.isEmpty()) {
-                    result.error("invalid_args", "key and value are required", null)
-                    return
-                }
-                bg.execute {
-                    sdk.addAlias(key, value)
                     mainHandler.post { result.success(null) }
                 }
             }

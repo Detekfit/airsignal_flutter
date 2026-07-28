@@ -29,11 +29,6 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('setExternalId() has not been implemented.');
   }
 
-  /// Soft-unsubscribes push (`?pushOnly=true`). Keeps externalId / subscriberId.
-  Future<void> logout() {
-    throw UnimplementedError('logout() has not been implemented.');
-  }
-
   /// Requests notification permission; native registers on grant.
   Future<bool> requestPermission({bool fallbackToSettings = true}) {
     throw UnimplementedError('requestPermission() has not been implemented.');
@@ -74,11 +69,6 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('removeTags() has not been implemented.');
   }
 
-  /// `PUT .../aliases/{key} { "value": ... }`.
-  Future<void> addAlias(String key, String value) {
-    throw UnimplementedError('addAlias() has not been implemented.');
-  }
-
   /// `PUT .../aliases { "aliases": { ... } }`.
   Future<void> addAliases(Map<String, String> aliases) {
     throw UnimplementedError('addAliases() has not been implemented.');
@@ -89,7 +79,7 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('removeAlias() has not been implemented.');
   }
 
-  /// Soft unsubscribe push channel only (native).
+  /// Soft-unsubscribes push (`?pushOnly=true`). Keeps externalId / subscriberId.
   Future<void> optOut() {
     throw UnimplementedError('optOut() has not been implemented.');
   }
@@ -220,11 +210,6 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   }
 
   @override
-  Future<void> logout() async {
-    await _invoke<void>('logout');
-  }
-
-  @override
   Future<bool> requestPermission({bool fallbackToSettings = true}) async {
     final result = await _invoke<bool>(
       'requestPermission',
@@ -268,14 +253,6 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
     await _invoke<void>('removeTags', <String, dynamic>{
       if (keys != null) 'keys': keys,
       if (values != null) 'values': values,
-    });
-  }
-
-  @override
-  Future<void> addAlias(String key, String value) async {
-    await _invoke<void>('addAlias', <String, dynamic>{
-      'key': key,
-      'value': value,
     });
   }
 

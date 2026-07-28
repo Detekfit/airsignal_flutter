@@ -166,23 +166,14 @@ class Airsignal with WidgetsBindingObserver {
     return completer.future;
   }
 
-  /// Links [externalId] to the current device subscriber (identity, not auth).
-  ///
-  /// Prefer this over any login-style API — see [AirsignalUser.setExternalId].
-  static Future<void> setExternalId(String id) => _user.setExternalId(id);
-
-  /// Soft-unsubscribes from push (`?pushOnly=true`). Keeps externalId / subscriberId.
-  /// Call [optIn] or request permission again to re-enable push.
-  static Future<void> logout() => _user.logout();
-
-  /// Soft-unsubscribes from push (same pushEnabled=false semantics as [logout]).
+  /// Soft-unsubscribes from push (`?pushOnly=true`). Keeps `externalId` / `subscriberId`.
   static Future<void> optOut() async {
     _ensureInitialized();
     await _platform.optOut();
     _subscription = await _platform.getPushSubscription();
   }
 
-  /// Re-enables push after [optOut]/[logout] when permission is still granted.
+  /// Re-enables push after [optOut] when permission is still granted.
   static Future<void> optIn() async {
     _ensureInitialized();
     await _platform.optIn();

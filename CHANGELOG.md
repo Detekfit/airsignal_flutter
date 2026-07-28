@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-07-28
+
+### Changed
+
+- Single API path per concern (no top-level duplicates of `Airsignal.user`):
+  - Identity: only `Airsignal.user.setExternalId`
+  - Push soft-unsub: only `Airsignal.optOut` / `Airsignal.optIn` (removed `logout`)
+  - Tags: only `addTags(Map|List)` (removed `addTag`)
+  - Aliases: only `addAliases(Map)` (removed `addAlias(key:, value:)`)
+
 ## [0.3.1] - 2026-07-28
 
 ### Fixed
@@ -13,8 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Identity API: `Airsignal.setExternalId(id)` / `Airsignal.user.setExternalId(id)` replaces `login(externalId)`
-- `logout` remains push soft-unsubscribe only (keeps `externalId` / `subscriberId`)
+- Identity API: only `Airsignal.user.setExternalId(id)` (replaces `login(externalId)`)
 
 
 ### Changed

@@ -8,7 +8,7 @@ Paste this into an agent working on the **Airsignal backend/dashboard monorepo**
 
 Align server collect APIs + documentation with the Flutter SDK identity model:
 
-- Public Flutter API: **`Airsignal.setExternalId(String id)`** / **`Airsignal.user.setExternalId(String id)`**
+- Public Flutter API: **`Airsignal.user.setExternalId(String id)`** only (no top-level duplicate)
 - **Not** `login(externalId)` — login-style naming confused auth with identity linking
 - Push opt-in/out stays separate: `requestPermission` / `optIn` / `optOut` / `logout` (soft push unsub)
 

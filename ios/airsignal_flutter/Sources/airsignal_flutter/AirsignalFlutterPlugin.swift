@@ -38,9 +38,6 @@ public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
     case "setExternalId":
       externalId = args["externalId"] as? String
       result(nil)
-    case "logout":
-      optedIn = false
-      result(nil)
     case "requestPermission":
       optedIn = false
       result(false)
@@ -55,7 +52,7 @@ public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
     case "setPhone":
       phone = args["phone"] as? String
       result(nil)
-    case "addTags", "removeTags", "addAlias", "addAliases", "removeAlias":
+    case "addTags", "removeTags", "addAliases", "removeAlias":
       // No-op until APNs collect is implemented.
       result(nil)
     case "optOut":

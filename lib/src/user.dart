@@ -4,18 +4,16 @@ library;
 import 'errors.dart';
 import 'platform/airsignal_platform.dart';
 
-/// OneSignal-like user namespace.
+/// User / identity namespace (single public entry for profile + identity).
 ///
-/// Public surface: [subscriberId], [externalId], tags, aliases, profile.
-/// Device UUID (`subscriptionId`) is **not** exposed.
-///
-/// Single key/value uses named params; bulk uses maps:
 /// ```dart
-/// await Airsignal.user.addTag(key: 'plan', value: 'pro');
-/// await Airsignal.user.addTags({'plan': 'pro', 'cohort': 'beta'});
-/// await Airsignal.user.addAlias(key: 'facebookId', value: '102938');
-/// await Airsignal.user.addAliases({'facebookId': '102938', 'shopifyId': '55'});
+/// await Airsignal.user.setExternalId('user_123');
+/// await Airsignal.user.addTags({'plan': 'pro'});
+/// await Airsignal.user.addAliases({'facebookId': '102938'});
 /// ```
+///
+/// Push channel opt-in/out is **only** [Airsignal.optIn] / [Airsignal.optOut]
+/// (not duplicated here).
 class AirsignalUser {
   /// Creates the user module.
   AirsignalUser({
@@ -38,7 +36,7 @@ class AirsignalUser {
   /// Public Airsignal subscriber UUID (send targeting / dashboard).
   String? get subscriberId => _subscriberId();
 
-  /// Last known external user id (cached after [setExternalId]; kept across logout).
+  /// Last known external user id (cached after [setExternalId]).
   String? get externalId => _externalId;
 
   /// Last known email (cached).
@@ -50,11 +48,10 @@ class AirsignalUser {
   /// Last known phone (cached; collect now, SMS send later).
   String? get phone => _phone;
 
-  /// Links [externalId] to the **current** device subscriber.
+  /// Links [externalId] to the **current** device subscriber (identity only).
   ///
-  /// Does **not** change push opt-in. Native upsert always includes persisted
-  /// `subscriberId` + internal `subscriptionId` (+ `fcmToken` when known) so the
-  /// server can resolve identity without treating [externalId] as the only key.
+  /// Native upsert always includes persisted `subscriberId` + internal
+  /// `subscriptionId` (+ `fcmToken` when known).
   ///
   /// ```dart
   /// await Airsignal.user.setExternalId('user_123');
@@ -67,12 +64,6 @@ class AirsignalUser {
     }
     await _platform().setExternalId(trimmed);
     _externalId = trimmed;
-  }
-
-  /// Soft-unsubscribes push only. Does **not** clear [externalId] / profile.
-  Future<void> logout() async {
-    _ensureInitialized();
-    await _platform().logout();
   }
 
   /// Sets subscriber email (native sync; server sets `emailSubscribed`).
@@ -99,9 +90,9 @@ class AirsignalUser {
     _phone = trimmed.isEmpty ? null : trimmed;
   }
 
-  /// Adds tags via the dedicated tags API (not upsert).
+  /// Adds tags (dedicated tags API — not upsert).
   ///
-  /// Key-mapped bulk:
+  /// Key-mapped:
   /// ```dart
   /// await Airsignal.user.addTags({'plan': 'pro', 'cohort': 'beta'});
   /// ```
@@ -138,21 +129,6 @@ class AirsignalUser {
     );
   }
 
-  /// Single key-mapped tag: `PUT .../tags { "tags": { key: value } }`.
-  ///
-  /// ```dart
-  /// await Airsignal.user.addTag(key: 'plan', value: 'pro');
-  /// ```
-  Future<void> addTag({required String key, required String value}) async {
-    _ensureInitialized();
-    final k = key.trim();
-    final v = value.trim();
-    if (k.isEmpty || v.isEmpty) {
-      throw ArgumentError('key and value must be non-empty');
-    }
-    await _platform().addTagsMapped(<String, String>{k: v});
-  }
-
   /// Removes tags by [keys] (key-mapped) or [values] (value-only).
   Future<void> removeTags({List<String>? keys, List<String>? values}) async {
     _ensureInitialized();
@@ -162,28 +138,10 @@ class AirsignalUser {
     await _platform().removeTags(keys: keys, values: values);
   }
 
-  /// Single alias: `PUT .../aliases/{key} { "value": value }`.
+  /// Sets aliases as a key → value map (only API for aliases).
   ///
   /// ```dart
-  /// await Airsignal.user.addAlias(key: 'facebookId', value: '102938');
-  /// ```
-  Future<void> addAlias({required String key, required String value}) async {
-    _ensureInitialized();
-    final k = key.trim();
-    final v = value.trim();
-    if (k.isEmpty || v.isEmpty) {
-      throw ArgumentError('key and value must be non-empty');
-    }
-    await _platform().addAlias(k, v);
-  }
-
-  /// Bulk aliases as a key → value map.
-  ///
-  /// ```dart
-  /// await Airsignal.user.addAliases({
-  ///   'facebookId': '102938',
-  ///   'shopifyId': '55',
-  /// });
+  /// await Airsignal.user.addAliases({'facebookId': '102938'});
   /// ```
   Future<void> addAliases(Map<String, String> aliases) async {
     _ensureInitialized();
