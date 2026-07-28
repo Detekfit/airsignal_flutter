@@ -1,0 +1,35 @@
+/// Push subscription snapshot from native.
+library;
+
+/// Snapshot of the local push subscription (owned by native).
+///
+/// Does **not** include the SDK-internal device UUID (`subscriptionId`).
+class AirsignalPushSubscription {
+  /// Creates a subscription snapshot.
+  const AirsignalPushSubscription({
+    this.subscriberId,
+    this.token,
+    this.optedIn = false,
+  });
+
+  /// Public Airsignal subscriber UUID (send targeting / dashboard).
+  final String? subscriberId;
+
+  /// Current push token (FCM / APNs).
+  final String? token;
+
+  /// Whether push is enabled (`pushEnabled` on the server).
+  final bool optedIn;
+
+  /// Whether a subscriber id is known locally.
+  bool get isRegistered => subscriberId != null && subscriberId!.isNotEmpty;
+
+  /// Parses a MethodChannel map (camelCase).
+  factory AirsignalPushSubscription.fromMap(Map<Object?, Object?> map) {
+    return AirsignalPushSubscription(
+      subscriberId: map['subscriberId']?.toString(),
+      token: map['token']?.toString() ?? map['fcmToken']?.toString(),
+      optedIn: map['optedIn'] == true || map['subscribed'] == true,
+    );
+  }
+}
