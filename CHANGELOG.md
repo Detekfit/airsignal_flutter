@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Body-click `https` `launchUrl` always opens in the browser (not host-configurable)
 - Soft-handle `409` / `pushTokenInUse` on subscription attach (refresh token + retry; never fails initialize)
 - Cold-start click: complete `initialize` MethodChannel result before flushing pending `onNotificationClick`
-- Session end sends push `subscriptionId` + clamped `durationSeconds` (dual-write `usageSeconds`); flush end on detach/kill; session prefs use `commit()`
+- Session end sends push `subscriptionId` + clamped `durationSeconds` (removed legacy `usageSeconds` field); flush end on detach/kill; session prefs use `commit()`; fix retroactive session termination on app resume when timer was suspended in background.
 
 ### Removed
 

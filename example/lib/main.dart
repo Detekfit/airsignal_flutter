@@ -37,8 +37,6 @@ Future<void> main() async {
     debugPrint('Airsignal foreground: ${event.notification.body}');
   });
 
-  // Always uses https://api.airsignal.dev
-  // showNotificationOnForeground defaults to true (tray while app is open).
   await Airsignal.initialize(appId: appId);
 
   runApp(AirsignalExampleApp(appId: appId));

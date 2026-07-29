@@ -15,7 +15,7 @@ internal class AirsignalSessionPayloadTest {
     }
 
     @Test
-    fun build_end_clampsAndDualWritesDuration() {
+    fun build_end_clampsDuration() {
         val json =
             AirsignalSessionPayload.build(
                 type = "end",
@@ -24,7 +24,7 @@ internal class AirsignalSessionPayloadTest {
             )
         assertEquals("end", json.getString("type"))
         assertEquals(183, json.getLong("durationSeconds"))
-        assertEquals(183, json.getLong("usageSeconds"))
+        assertFalse(json.has("usageSeconds"))
 
         val clamped =
             AirsignalSessionPayload.build(
@@ -33,7 +33,7 @@ internal class AirsignalSessionPayloadTest {
                 durationSeconds = 999_999,
             )
         assertEquals(86_400L, clamped.getLong("durationSeconds"))
-        assertEquals(86_400L, clamped.getLong("usageSeconds"))
+        assertFalse(clamped.has("usageSeconds"))
     }
 
     @Test

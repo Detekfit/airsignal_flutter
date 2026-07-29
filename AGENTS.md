@@ -235,7 +235,7 @@ Flat `{ "error": "someCode" }` is also accepted (`error` string → code). Host 
 - **Channels:** do not delete/recreate the default notification channel (preserves user prefs).
 - **Host FirebaseApp mismatch:** if a default push app already exists for a different project/sender, refuse rather than register a wrong-project token.
 - **Tags/aliases** before registration → MethodChannel `not_registered` (no silent success).
-- **Sessions:** ~30s grace on background (cancel if resume). Kill/detach flushes `type: end` immediately. Persist session start with `commit()`. End body: push `subscriptionId` + `durationSeconds` (0..86400; dual-write `usageSeconds`). Heartbeat does **not** increase `totalUsage`. Soft-fail only.
+- **Sessions:** ~30s grace on background (cancel if resume). Kill/detach flushes `type: end` immediately. Persist session start with `commit()`. End body: push `subscriptionId` + `durationSeconds` (0..86400). Heartbeat does **not** increase `totalUsage`. Soft-fail only.
 - **Logs:** respect log level; redact tokens; don’t dump raw HTTP error bodies into info logs.
 
 ---

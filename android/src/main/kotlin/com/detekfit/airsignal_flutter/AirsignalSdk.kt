@@ -559,17 +559,20 @@ internal class AirsignalSdk private constructor(
     private fun endSessionIfNeeded(blocking: Boolean) {
         val started =
             when {
-                sessionActive && sessionStartedAtMs > 0L -> sessionStartedAtMs
+                sessionStartedAtMs > 0L -> sessionStartedAtMs
                 storage.activeSessionStartedAtMs > 0L -> storage.activeSessionStartedAtMs
                 else -> 0L
             }
-        if (started <= 0L && !sessionActive) {
+        if (started <= 0L) {
+            clearSessionState()
             return
         }
         val id = storage.subscriberId
         val subscriptionId = storage.subscriptionId
         val nowMs = System.currentTimeMillis()
-        val durationSeconds = AirsignalSessionPayload.durationSeconds(started, nowMs)
+        val bgMs = storage.lastSessionBackgroundedAtMs
+        val endedAt = if (bgMs in 1 until nowMs) bgMs else nowMs
+        val durationSeconds = AirsignalSessionPayload.durationSeconds(started, endedAt)
         clearSessionState()
         if (id.isNullOrBlank() || subscriptionId.isBlank()) {
             log("warn", "session end skipped: missing subscriberId/subscriptionId")
@@ -611,10 +614,8 @@ internal class AirsignalSdk private constructor(
     }
 
     private fun finalizeOrphanedSessionIfNeeded() {
-        if (sessionActive) {
-            return
-        }
-        if (storage.activeSessionStartedAtMs <= 0L) {
+        val hasActive = sessionActive || storage.activeSessionStartedAtMs > 0L
+        if (!hasActive) {
             return
         }
         endSessionIfNeeded(blocking = false)

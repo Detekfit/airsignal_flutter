@@ -18,7 +18,6 @@ internal object AirsignalSessionPayload {
         if (durationSeconds != null) {
             val clamped = durationSeconds.coerceIn(0L, MAX_DURATION_SECONDS)
             json.put("durationSeconds", clamped)
-            json.put("usageSeconds", clamped)
         }
         return json
     }
