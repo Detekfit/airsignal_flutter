@@ -54,6 +54,11 @@ class AirsignalNotification {
         data[key.toString()] = value;
       });
     }
+    map.forEach((key, value) {
+      if (key != null && key != 'data' && key != 'additionalData') {
+        data.putIfAbsent(key.toString(), () => value);
+      }
+    });
 
     String? pick(String key) {
       final fromMap = map[key]?.toString();

@@ -510,18 +510,24 @@ class AirsignalFlutterPlugin :
             return false
         }
 
-        // Only trust clicks that carry our private one-time token (issued when posting).
-        if (!extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false)) {
+        val isOurClick = extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false)
+        val isNotificationClick = isOurClick || isNotificationClickIntent(extras)
+
+        if (!isNotificationClick) {
             return false
         }
+
         val ctx = applicationContext ?: return false
-        val token = extras.getString(EXTRA_CLICK_TOKEN)
-        if (!AirsignalClickTokens.consume(ctx, token)) {
-            AirsignalSdk.getInstance(ctx).log(
-                "warn",
-                "Ignoring click intent without a valid one-time token",
-            )
-            return false
+
+        if (isOurClick) {
+            val token = extras.getString(EXTRA_CLICK_TOKEN)
+            if (!AirsignalClickTokens.consume(ctx, token)) {
+                AirsignalSdk.getInstance(ctx).log(
+                    "warn",
+                    "Ignoring click intent without a valid one-time token",
+                )
+                return false
+            }
         }
 
         val payload = hashMapOf<String, Any?>()
@@ -644,6 +650,23 @@ class AirsignalFlutterPlugin :
 
         @Volatile
         internal var instance: AirsignalFlutterPlugin? = null
+
+        internal fun isNotificationClickIntent(extras: android.os.Bundle): Boolean {
+            if (extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false)) {
+                return true
+            }
+            if (extras.containsKey("google.message_id") ||
+                extras.containsKey("gcm.message_id") ||
+                extras.containsKey("from") ||
+                extras.containsKey("notifyNotificationId") ||
+                extras.containsKey("notificationId") ||
+                extras.containsKey("notify_notification_id") ||
+                extras.containsKey("launchUrl")
+            ) {
+                return true
+            }
+            return false
+        }
 
         /**
          * Custom Airsignal send `data` keys only.

@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Notification Click Callbacks**: Resolved issue where clicking FCM notifications from background/killed state failed to trigger `Airsignal.notifications.addClickListener`.
+- **Notification ID Parsing**: Extended `extractAirsignalNotificationId` to recognize `notificationId`, `id`, and snake_case variants in addition to `notifyNotificationId`.
+- **Engagement Tracking**: Ensure click and delivery engagement events (`POST /v1/notifications/{id}/events`) are posted using `subscriptionId` even if `subscriberId` is pending.
+- **Payload Parsing**: Improved Dart `AirsignalNotification.fromMap` to merge root map keys so `event.notification.additionalData` correctly delivers all custom send data.
+
 ## [0.4.1] - 2026-07-28
 
 ### Changed

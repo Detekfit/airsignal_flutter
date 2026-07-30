@@ -417,21 +417,19 @@ internal class AirsignalSdk private constructor(
         if (apiBaseUrl.isNullOrBlank()) {
             apiBaseUrl = storage.apiBaseUrl
         }
-        val subscriberId = storage.subscriberId
-        if (subscriberId == null) {
-            log("warn", "engagement $type deferred: no subscriberId yet id=$notifyNotificationId")
-            return
-        }
         if (apiOrNull() == null) {
             log("warn", "engagement $type skipped: SDK not configured id=$notifyNotificationId")
             return
         }
+        val subscriberId = storage.subscriberId
         executor.execute {
             try {
                 val body =
                     JSONObject().apply {
                         put("type", type)
-                        put("subscriberId", subscriberId)
+                        if (!subscriberId.isNullOrBlank()) {
+                            put("subscriberId", subscriberId)
+                        }
                         put("platform", "android")
                         val subscriptionId = storage.subscriptionId
                         if (subscriptionId.isNotBlank()) {
@@ -923,16 +921,26 @@ internal class AirsignalSdk private constructor(
             }
         }
 
-        /** Extract notifyNotificationId from push payload / extras map. */
+        /** Extract notifyNotificationId / notificationId from push payload / extras map. */
         fun extractAirsignalNotificationId(payload: Map<String, Any?>): String? {
-            val direct =
-                payload["notifyNotificationId"]?.toString()?.takeIf { it.isNotBlank() }
-            if (direct != null) {
-                return direct
+            val keys = listOf(
+                "notifyNotificationId",
+                "notificationId",
+                "notify_notification_id",
+                "notification_id",
+                "id",
+                "_id",
+            )
+            for (k in keys) {
+                val v = payload[k]?.toString()?.takeIf { it.isNotBlank() }
+                if (v != null) return v
             }
             val data = payload["data"]
             if (data is Map<*, *>) {
-                return data["notifyNotificationId"]?.toString()?.takeIf { it.isNotBlank() }
+                for (k in keys) {
+                    val v = data[k]?.toString()?.takeIf { it.isNotBlank() }
+                    if (v != null) return v
+                }
             }
             return null
         }

@@ -129,44 +129,12 @@ internal class DeviceCollectorTest {
                 sdkVer = "0.4.1",
                 language = "en-US",
                 timezone = "Asia/Dhaka",
-                country = "BD",
             )
 
         assertEquals("1.2.3", json.getString("appVer"))
         assertEquals("0.4.1", json.getString("sdkVer"))
         assertEquals("1.2.3", json.getString("appVersion"))
         assertEquals("0.4.1", json.getString("sdkVersion"))
-        assertEquals("BD", json.getString("country"))
         assertEquals("android", json.getString("platform"))
-    }
-
-    @Test
-    fun buildDeviceJson_alwaysIncludesCountry() {
-        val withCountry =
-            DeviceCollector.buildDeviceJson(
-                platform = "android",
-                model = "Pixel",
-                os = "Android 15",
-                appVer = "1.0.0",
-                sdkVer = "0.4.1",
-                language = "en",
-                timezone = "UTC",
-                country = "BD",
-            )
-        assertEquals("BD", withCountry.getString("country"))
-
-        val blankCountry =
-            DeviceCollector.buildDeviceJson(
-                platform = "android",
-                model = "Pixel",
-                os = "Android 15",
-                appVer = "1.0.0",
-                sdkVer = "0.4.1",
-                language = "en",
-                timezone = "UTC",
-                country = "",
-            )
-        assertEquals(true, blankCountry.has("country"))
-        assertEquals("", blankCountry.getString("country"))
     }
 }

@@ -198,7 +198,7 @@ Base: `{apiBaseUrl}/v1` with `X-Notify-App-Id: {appId}`, `User-Agent: airsignal_
 
 - Outbound push token: preferred **`pushToken`**, also send short **`token`** (API dual-reads). Do **not** send deprecated `fcmToken`.
 - Inbound dual-read: `token` → `pushToken` → `fcmToken`.
-- Nested `device` short fields: prefer `appVer` / `sdkVer` / `country` (ISO-2) / `timezone` / `platform` (dual-write legacy `appVersion` / `sdkVersion`).
+- Nested `device` short fields: prefer `appVer` / `sdkVer` / `country` (ISO-2) / `timezone` / `platform` (dual-write legacy `appVersion` / `sdkVersion`). On the backend, `country` updates the subscriber profile (`subscribers.country`); device subscriptions do not store a per-device `country` column.
 - Upsert response may include `subscriber` (with `channels.push` / `channels.email`), `subscriptions[]`, and compat `device` / `devices` (push only, response parse). Persist push `subscriptionId` + optional email `subscriptionId` privately.
 - Setting `email` on upsert may create/update an email-channel subscription (separate UUID).
 - `POST /subscriptions` identity: include `subscriberId` and/or `subscriptionId` and/or `externalId` (at least one).
