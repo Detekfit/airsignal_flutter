@@ -34,7 +34,7 @@ public class AirsignalFlutterPlugin: NSObject, FlutterPlugin {
       result(nil)
     case "getPlatformVersion":
       result("iOS " + UIDevice.current.systemVersion)
-    case "initialize", "setExternalId", "setEmail", "setName", "setPhone",
+    case "initialize", "login", "logout", "setEmail", "setName", "setPhone",
          "addTags", "removeTags", "addAliases", "removeAlias",
          "optIn", "optOut":
       result(

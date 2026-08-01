@@ -59,12 +59,6 @@ class AirsignalMessagingService : FirebaseMessagingService() {
                 HashMap<String, Any?>(message.data),
             )
 
-        val notifyId = AirsignalSdk.extractAirsignalNotificationId(payload)
-        if (!notifyId.isNullOrBlank()) {
-            AirsignalSdk.getInstance(applicationContext)
-                .trackEngagement(notifyId, "received")
-        }
-
         val sdk = AirsignalSdk.getInstance(applicationContext)
         val plugin = AirsignalFlutterPlugin.instance
         val showFg = sdk.showNotificationOnForeground
@@ -107,8 +101,7 @@ class AirsignalMessagingService : FirebaseMessagingService() {
         val launchUrl = payload["launchUrl"]?.toString()
         val notificationId =
             (
-                payload["notifyNotificationId"]?.toString()?.hashCode()
-                    ?: payload["notificationId"]?.hashCode()
+                AirsignalSdk.extractAirsignalNotificationId(payload)?.hashCode()
                     ?: System.currentTimeMillis().toInt()
             ).let { if (it == 0) System.currentTimeMillis().toInt() else it }
 
@@ -138,9 +131,15 @@ class AirsignalMessagingService : FirebaseMessagingService() {
                 NotificationManagerCompat.from(this).notify(notificationId, builder.build())
                 sdk.log("verbose", "tray posted id=$notificationId")
             } catch (e: SecurityException) {
-                sdk.log("warn", "tray SecurityException: ${e.message}")
+                sdk.log(
+                    "warn",
+                    "tray SecurityException: ${AirsignalLogSanitizer.describeFailure(e)}",
+                )
             } catch (e: Exception) {
-                sdk.log("warn", "tray failed: ${e.message}")
+                sdk.log(
+                    "warn",
+                    "tray failed: ${AirsignalLogSanitizer.describeFailure(e)}",
+                )
             }
         }
 

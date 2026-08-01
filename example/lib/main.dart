@@ -131,8 +131,6 @@ class _HomePageState extends State<HomePage> {
         children: [
           Text('Airsignal example', style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('apiDomain: ${Airsignal.apiDomain}'),
-          Text('apiBaseUrl: ${Airsignal.apiBaseUrl}'),
           Text('appId: ${widget.appId}'),
           Text('subscriberId: ${sub.subscriberId ?? '—'}'),
           Text(
@@ -173,11 +171,19 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 8),
           FilledButton.tonal(
-            onPressed: () => _run('setExternalId', () async {
-              await Airsignal.user.setExternalId(_externalIdController.text);
+            onPressed: () => _run('login', () async {
+              await Airsignal.login(_externalIdController.text);
               await Future<void>.delayed(const Duration(seconds: 2));
             }),
-            child: const Text('2. setExternalId (link identity)'),
+            child: const Text('2. login (switch user context)'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => _run('logout', () async {
+              await Airsignal.logout();
+              await Future<void>.delayed(const Duration(seconds: 1));
+            }),
+            child: const Text('logout (anonymous device user)'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(

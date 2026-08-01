@@ -19,7 +19,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - [subscriberId] public — persist + resend; expose to host apps
  * - [subscriptionId] SDK-internal **push** subscription UUID — persist privately; never expose
  * - [emailSubscriptionId] optional email-channel UUID — persist privately; never expose
- * - [externalId] optional login; many devices → one subscriber
+ * - [externalId] set via [login]; many devices → one subscriber
+ *
+ * [login] / [logout] throw on failure — never a silent success — so [storage]
+ * only persists the new identity after the server confirms.
  */
 internal class AirsignalSdk private constructor(
     private val context: Context,
@@ -37,7 +40,7 @@ internal class AirsignalSdk private constructor(
     private var apiBaseUrl: String? = storage.apiBaseUrl
 
     @Volatile
-    private var sdkVersion: String = "0.4.1"
+    private var sdkVersion: String = "0.5.0"
 
     @Volatile
     private var logLevel: String = "warn"
@@ -119,7 +122,7 @@ internal class AirsignalSdk private constructor(
                     },
                 )
             } catch (e: Exception) {
-                log("warn", "ProcessLifecycleOwner unavailable: ${e.message}")
+                logFailure("warn", "ProcessLifecycleOwner unavailable", e)
             }
         }
     }
@@ -156,7 +159,7 @@ internal class AirsignalSdk private constructor(
             } catch (e: Exception) {
                 log(
                     "error",
-                    "initialize push registration failed: ${e.message}. " +
+                    "initialize push registration failed: ${AirsignalLogSanitizer.describeFailure(e)}. " +
                         "SDK will NOT register until a push token is available.",
                 )
             }
@@ -168,19 +171,121 @@ internal class AirsignalSdk private constructor(
     }
 
     /**
-     * Link [externalId] to the current device subscriber.
-     * Does **not** flip pushEnabled — identity only.
-     * Upsert always resends subscriberId + subscriptionId.
+     * Switch user context to [externalId] (user context switch — identity only).
+     * Does **not** flip pushEnabled.
+     * Runs on the caller thread (plugin already uses a background executor).
+     *
+     * Throws when the SDK is not configured or the request fails — never a silent
+     * success. [storage.externalId] is only persisted after the server confirms.
      */
-    fun setExternalId(externalId: String) {
-        storage.externalId = externalId
-        if (!storage.pushToken.isNullOrBlank()) {
-            syncSubscription()
-        } else {
-            // Still try register path so token+identity land together when ready.
-            fetchTokenAndSync()
+    fun login(externalId: String) {
+        val trimmed = externalId.trim()
+        if (trimmed.isEmpty()) {
+            return
         }
-        emitSubscription()
+        ensureConfigured()
+        ensureRegisteredForIdentity()
+        try {
+            val client = apiOrNull() ?: throw IllegalStateException("SDK not configured")
+            val body =
+                JSONObject().apply {
+                    put("externalId", trimmed)
+                    storage.subscriberId?.let { put("subscriberId", it) }
+                    put("subscriptionId", storage.subscriptionId)
+                    storage.pushToken?.let { AirsignalIdentityParser.putTokenFields(this, it) }
+                }
+            val response = client.login(body)
+            persistIdentityFromResponse(response)
+            storage.externalId = trimmed
+            log("verbose", "login ok externalId=$trimmed subscriberId=${storage.subscriberId}")
+            emitSubscription()
+        } catch (e: Exception) {
+            logFailure("error", "login failed", e)
+            throw e
+        }
+    }
+
+    /**
+     * Leave identified account; this device becomes anonymous.
+     * Does **not** soft-unsubscribe.
+     * Runs on the caller thread (plugin already uses a background executor).
+     *
+     * Throws when the SDK is not configured or the request fails — never a silent
+     * success. [storage.externalId] is only cleared after the server confirms.
+     */
+    fun logout() {
+        ensureConfigured()
+        ensureRegisteredForIdentity()
+        try {
+            val client = apiOrNull() ?: throw IllegalStateException("SDK not configured")
+            val body =
+                JSONObject().apply {
+                    storage.subscriberId?.let { put("subscriberId", it) }
+                    put("subscriptionId", storage.subscriptionId)
+                    storage.pushToken?.let { AirsignalIdentityParser.putTokenFields(this, it) }
+                }
+            val response = client.logout(body)
+            persistIdentityFromResponse(response)
+            storage.externalId = null
+            log("verbose", "logout ok subscriberId=${storage.subscriberId}")
+            emitSubscription()
+        } catch (e: Exception) {
+            logFailure("error", "logout failed", e)
+            throw e
+        }
+    }
+
+    private fun ensureConfigured() {
+        if (appId.isNullOrBlank()) {
+            appId = storage.appId
+        }
+        if (apiBaseUrl.isNullOrBlank()) {
+            apiBaseUrl = storage.apiBaseUrl
+        }
+    }
+
+    /** Blocking upsert when we have a push token but no subscriber yet (before login/logout). */
+    private fun ensureRegisteredForIdentity() {
+        if (!storage.subscriberId.isNullOrBlank()) {
+            return
+        }
+        val token = storage.pushToken
+        if (token.isNullOrBlank()) {
+            return
+        }
+        val client = apiOrNull() ?: return
+        try {
+            val device = DeviceCollector.collect(context, sdkVersion)
+            val body =
+                JSONObject().apply {
+                    put("subscriptionId", storage.subscriptionId)
+                    storage.email?.let { put("email", it) }
+                    storage.name?.let { put("name", it) }
+                    storage.phone?.let { put("phone", it) }
+                    AirsignalIdentityParser.putTokenFields(this, token)
+                    put("pushEnabled", storage.pushEnabled)
+                    put("device", device)
+                }
+            val response = client.upsertSubscriber(body)
+            persistIdentityFromResponse(response)
+            try {
+                val attachBody =
+                    JSONObject().apply {
+                        storage.subscriberId?.let { put("subscriberId", it) }
+                        put("subscriptionId", storage.subscriptionId)
+                        put("channel", "push")
+                        AirsignalIdentityParser.putTokenFields(this, token)
+                        put("pushEnabled", storage.pushEnabled)
+                        put("device", device)
+                    }
+                val attach = client.upsertSubscription(attachBody)
+                persistIdentityFromResponse(attach)
+            } catch (e: Exception) {
+                logFailure("warn", "ensureRegistered attach soft-failed", e)
+            }
+        } catch (e: Exception) {
+            logFailure("warn", "ensureRegistered upsert soft-failed", e)
+        }
     }
 
     fun setEmail(email: String) {
@@ -262,7 +367,7 @@ internal class AirsignalSdk private constructor(
             try {
                 val client = apiOrNull()
                 if (client == null) {
-                    log("error", "addTags failed: SDK not configured (missing appId/apiBaseUrl)")
+                    log("error", "addTags failed: SDK not configured")
                     return@execute
                 }
                 val body =
@@ -277,7 +382,7 @@ internal class AirsignalSdk private constructor(
                 client.putTags(id, body)
                 log("verbose", "tags upserted (mapped) count=${tags.size}")
             } catch (e: Exception) {
-                log("error", "addTags failed: ${e.message}")
+                logFailure("error", "addTags failed", e)
             }
         }
         return true
@@ -294,7 +399,7 @@ internal class AirsignalSdk private constructor(
             try {
                 val client = apiOrNull()
                 if (client == null) {
-                    log("error", "addTags failed: SDK not configured (missing appId/apiBaseUrl)")
+                    log("error", "addTags failed: SDK not configured")
                     return@execute
                 }
                 val arr = JSONArray()
@@ -304,7 +409,7 @@ internal class AirsignalSdk private constructor(
                 client.putTags(id, JSONObject().put("values", arr))
                 log("verbose", "tags upserted (values) count=${values.size}")
             } catch (e: Exception) {
-                log("error", "addTags failed: ${e.message}")
+                logFailure("error", "addTags failed", e)
             }
         }
         return true
@@ -321,7 +426,7 @@ internal class AirsignalSdk private constructor(
             try {
                 val client = apiOrNull()
                 if (client == null) {
-                    log("error", "removeTags failed: SDK not configured (missing appId/apiBaseUrl)")
+                    log("error", "removeTags failed: SDK not configured")
                     return@execute
                 }
                 val body = JSONObject()
@@ -339,7 +444,7 @@ internal class AirsignalSdk private constructor(
                 client.deleteTags(id, body)
                 log("verbose", "tags removed")
             } catch (e: Exception) {
-                log("error", "removeTags failed: ${e.message}")
+                logFailure("error", "removeTags failed", e)
             }
         }
         return true
@@ -356,7 +461,7 @@ internal class AirsignalSdk private constructor(
             try {
                 val client = apiOrNull()
                 if (client == null) {
-                    log("error", "addAliases failed: SDK not configured (missing appId/apiBaseUrl)")
+                    log("error", "addAliases failed: SDK not configured")
                     return@execute
                 }
                 val obj = JSONObject()
@@ -366,7 +471,7 @@ internal class AirsignalSdk private constructor(
                 client.putAliases(id, obj)
                 log("verbose", "aliases upserted count=${aliases.size}")
             } catch (e: Exception) {
-                log("error", "addAliases failed: ${e.message}")
+                logFailure("error", "addAliases failed", e)
             }
         }
         return true
@@ -383,31 +488,36 @@ internal class AirsignalSdk private constructor(
             try {
                 val client = apiOrNull()
                 if (client == null) {
-                    log("error", "removeAlias failed: SDK not configured (missing appId/apiBaseUrl)")
+                    log("error", "removeAlias failed: SDK not configured")
                     return@execute
                 }
                 client.deleteAlias(id, key)
                 log("verbose", "alias removed key=$key")
             } catch (e: Exception) {
-                log("error", "removeAlias failed: ${e.message}")
+                logFailure("error", "removeAlias failed", e)
             }
         }
         return true
     }
 
     /**
-     * Report engagement for dashboard Delivered / clicks / CTR.
-     * [type]: received | clicked | buttonClicked
+     * Report engagement for dashboard clicks / CTR.
+     * [type]: clicked | buttonClicked
+     * Delivered is counted server-side from FCM accept — do not send "received".
      *
      * Always includes public [subscriberId] and internal [subscriptionId] (device)
      * when known so the server can set notification_events.device_id and click counts.
      */
     fun trackEngagement(
-        notifyNotificationId: String,
+        airsignalNotificationId: String,
         type: String,
         buttonId: String? = null,
     ) {
-        if (notifyNotificationId.isBlank()) {
+        if (airsignalNotificationId.isBlank()) {
+            return
+        }
+        if (type != "clicked" && type != "buttonClicked") {
+            log("warn", "engagement skipped unsupported type=$type id=$airsignalNotificationId")
             return
         }
         // Rehydrate from storage if this process was started by a push before Dart initialize.
@@ -418,7 +528,7 @@ internal class AirsignalSdk private constructor(
             apiBaseUrl = storage.apiBaseUrl
         }
         if (apiOrNull() == null) {
-            log("warn", "engagement $type skipped: SDK not configured id=$notifyNotificationId")
+            log("warn", "engagement $type skipped: SDK not configured id=$airsignalNotificationId")
             return
         }
         val subscriberId = storage.subscriberId
@@ -439,10 +549,10 @@ internal class AirsignalSdk private constructor(
                             put("buttonId", buttonId)
                         }
                     }
-                apiOrNull()?.trackNotificationEvent(notifyNotificationId, body)
-                log("verbose", "engagement $type id=$notifyNotificationId")
+                apiOrNull()?.trackNotificationEvent(airsignalNotificationId, body)
+                log("verbose", "engagement $type id=$airsignalNotificationId")
             } catch (e: Exception) {
-                log("warn", "engagement $type failed: ${e.message}")
+                logFailure("warn", "engagement $type failed", e)
             }
         }
     }
@@ -455,7 +565,7 @@ internal class AirsignalSdk private constructor(
                     apiOrNull()?.softUnsubscribe(id, pushOnly = pushOnly)
                 }
             } catch (e: Exception) {
-                log("warn", "softUnsubscribe failed: ${e.message}")
+                logFailure("warn", "opt-out failed", e)
             }
             if (storage.subscriberId != null && !storage.pushToken.isNullOrBlank()) {
                 syncSubscription()
@@ -519,12 +629,17 @@ internal class AirsignalSdk private constructor(
         if (msgLevel == 0 || current == 0 || msgLevel > current) {
             return
         }
+        val safe = AirsignalLogSanitizer.sanitize(message)
         when (level) {
-            "error" -> Log.e(TAG, message)
-            "warn" -> Log.w(TAG, message)
-            "info" -> Log.i(TAG, message)
-            else -> Log.d(TAG, message)
+            "error" -> Log.e(TAG, safe)
+            "warn" -> Log.w(TAG, safe)
+            "info" -> Log.i(TAG, safe)
+            else -> Log.d(TAG, safe)
         }
+    }
+
+    private fun logFailure(level: String, what: String, error: Throwable) {
+        log(level, "$what: ${AirsignalLogSanitizer.describeFailure(error)}")
     }
 
     private fun startSessionIfNeeded() {
@@ -547,9 +662,9 @@ internal class AirsignalSdk private constructor(
                 apiOrNull()?.recordSession(id, body)
                 log("info", "session start subscriptionId=${subscriptionId.take(8)}…")
             } catch (e: AirsignalHttpException) {
-                log("warn", "session start failed: HTTP ${e.statusCode} ${e.code ?: ""}".trim())
+                logFailure("warn", "session start failed", e)
             } catch (e: Exception) {
-                log("warn", "session start failed: ${e.message}")
+                logFailure("warn", "session start failed", e)
             }
         }
     }
@@ -587,9 +702,9 @@ internal class AirsignalSdk private constructor(
                 apiOrNull()?.recordSession(id, body)
                 log("info", "session end duration=${durationSeconds}s")
             } catch (e: AirsignalHttpException) {
-                log("warn", "session end failed: HTTP ${e.statusCode} ${e.code ?: ""}".trim())
+                logFailure("warn", "session end failed", e)
             } catch (e: Exception) {
-                log("warn", "session end failed: ${e.message}")
+                logFailure("warn", "session end failed", e)
             }
         }
         if (blocking) {
@@ -654,10 +769,10 @@ internal class AirsignalSdk private constructor(
                     syncSubscription()
                 }
                 .addOnFailureListener { e ->
-                    log("error", "Push token fetch failed: ${e.message}")
+                    logFailure("error", "Push token fetch failed", e)
                 }
         } catch (e: Exception) {
-            log("error", "Push registration failed: ${e.message}")
+            logFailure("error", "Push registration failed", e)
         }
     }
 
@@ -674,15 +789,15 @@ internal class AirsignalSdk private constructor(
                 log("error", "Incomplete push client config from Airsignal")
             } catch (e: AirsignalHttpException) {
                 if (e.isCollectAuthFailure) {
-                    log("error", "Collect auth failed: ${e.code} — ${e.message}")
+                    log("error", "Collect auth failed: ${e.code}")
                     if (rethrowCollectAuth) {
                         throw e
                     }
                     return false
                 }
-                log("warn", "Push client config fetch failed: ${e.message}")
+                logFailure("warn", "Push setup failed", e)
             } catch (e: Exception) {
-                log("warn", "Push client config fetch failed: ${e.message}")
+                logFailure("warn", "Push setup failed", e)
             }
         }
 
@@ -731,12 +846,12 @@ internal class AirsignalSdk private constructor(
             apiBaseUrl = storage.apiBaseUrl
         }
         if (appId.isNullOrBlank() || apiBaseUrl.isNullOrBlank()) {
-            log("warn", "Skip upsert: appId/apiBaseUrl missing (initialize not persisted yet)")
+            log("warn", "Skip sync: not initialized yet")
             return
         }
         val token = storage.pushToken
         if (token.isNullOrBlank()) {
-            log("warn", "Skip upsert: push token missing")
+            log("warn", "Skip sync: push token missing")
             return
         }
 
@@ -750,12 +865,12 @@ internal class AirsignalSdk private constructor(
                     pendingResync.set(false)
                     val client = apiOrNull()
                     if (client == null) {
-                        log("error", "subscriber sync failed: SDK not configured")
+                        log("error", "couldn't sync with Airsignal: SDK not configured")
                         break
                     }
                     val latestToken = storage.pushToken
                     if (latestToken.isNullOrBlank()) {
-                        log("warn", "Skip upsert: push token missing")
+                        log("warn", "Skip sync: push token missing")
                         break
                     }
                     val device = DeviceCollector.collect(context, sdkVersion)
@@ -763,7 +878,6 @@ internal class AirsignalSdk private constructor(
                         JSONObject().apply {
                             storage.subscriberId?.let { put("subscriberId", it) }
                             put("subscriptionId", storage.subscriptionId)
-                            storage.externalId?.let { put("externalId", it) }
                             storage.email?.let { put("email", it) }
                             storage.name?.let { put("name", it) }
                             storage.phone?.let { put("phone", it) }
@@ -781,7 +895,6 @@ internal class AirsignalSdk private constructor(
                                 storage.subscriberId?.let { put("subscriberId", it) }
                                 put("subscriptionId", storage.subscriptionId)
                                 put("channel", "push")
-                                storage.externalId?.let { put("externalId", it) }
                                 AirsignalIdentityParser.putTokenFields(this, latestToken)
                                 put("pushEnabled", storage.pushEnabled)
                                 put("device", device)
@@ -791,7 +904,7 @@ internal class AirsignalSdk private constructor(
                     } catch (e: AirsignalHttpException) {
                         handleUpsertSubscriptionError(e)
                     } catch (e: Exception) {
-                        log("warn", "upsertSubscription soft fail: ${e.message}")
+                        logFailure("warn", "subscription sync soft-failed", e)
                     }
 
                     log("info", "user synced")
@@ -801,7 +914,7 @@ internal class AirsignalSdk private constructor(
                     }
                 } while (pendingResync.get())
             } catch (e: Exception) {
-                log("error", "subscriber sync failed: ${e.message}")
+                logFailure("error", "couldn't sync with Airsignal", e)
             } finally {
                 syncing.set(false)
                 if (pendingResync.get()) {
@@ -826,14 +939,14 @@ internal class AirsignalSdk private constructor(
             return
         }
         if (e.statusCode >= 500) {
-            log("warn", "upsertSubscription soft fail (HTTP ${e.statusCode}): ${e.message}")
+            logFailure("warn", "subscription sync soft-failed", e)
             return
         }
         val code = e.code
         if (!code.isNullOrBlank()) {
-            log("warn", "upsertSubscription failed ($code): ${e.message}")
+            log("warn", "subscription sync failed ($code)")
         } else {
-            log("warn", "upsertSubscription soft fail: ${e.message}")
+            logFailure("warn", "subscription sync soft-failed", e)
         }
     }
 
@@ -875,7 +988,7 @@ internal class AirsignalSdk private constructor(
                 client.heartbeat(id, body)
                 log("verbose", "heartbeat ok")
             } catch (e: Exception) {
-                log("warn", "heartbeat failed: ${e.message}")
+                logFailure("warn", "heartbeat failed", e)
             }
         }
     }
@@ -903,7 +1016,7 @@ internal class AirsignalSdk private constructor(
     }
 
     companion object {
-        private const val TAG = "AirsignalSdk"
+        private const val TAG = "Airsignal"
 
         /** Session boundary: resumes within this window reuse the prior session. */
         private const val SESSION_GRACE_MS = 30_000L
@@ -921,11 +1034,13 @@ internal class AirsignalSdk private constructor(
             }
         }
 
-        /** Extract notifyNotificationId / notificationId from push payload / extras map. */
+        /** Prefer `airsignalNotificationId`; dual-read legacy aliases during transition. */
         fun extractAirsignalNotificationId(payload: Map<String, Any?>): String? {
             val keys = listOf(
+                "airsignalNotificationId",
                 "notifyNotificationId",
                 "notificationId",
+                "airsignal_notification_id",
                 "notify_notification_id",
                 "notification_id",
                 "id",

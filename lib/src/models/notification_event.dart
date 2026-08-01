@@ -38,7 +38,7 @@ class AirsignalNotification {
   /// Contract with Airsignal send:
   /// - User-provided send `data` → [additionalData]
   /// - If the sender provided no custom data → empty map
-  /// - Reserved SDK keys (`notifyNotificationId`, `launchUrl`, …) are typed fields
+  /// - Reserved SDK keys (`airsignalNotificationId`, `launchUrl`, …) are typed fields
   /// - Platform transport keys are never host additionalData
   final Map<String, dynamic> additionalData;
 
@@ -82,7 +82,10 @@ class AirsignalNotification {
     }
 
     return AirsignalNotification(
-      notificationId: pick('notifyNotificationId') ?? pick('notificationId'),
+      notificationId:
+          pick('airsignalNotificationId') ??
+          pick('notifyNotificationId') ??
+          pick('notificationId'),
       title: pick('title') ?? pick('heading'),
       body: pick('body') ?? pick('content'),
       launchUrl: pick('launchUrl') ?? pick('url'),
@@ -114,7 +117,6 @@ class AirsignalNotification {
     }
 
     // Airsignal reserved (exposed as typed fields, not additionalData).
-    // Wire names `notifyNotificationId` / `notifyActionId` are stable API fields.
     const reserved = <String>{
       'title',
       'body',
@@ -126,6 +128,7 @@ class AirsignalNotification {
       'actionId',
       'notifyActionId',
       'notificationId',
+      'airsignalNotificationId',
       'notifyNotificationId',
       'androidButtons',
     };

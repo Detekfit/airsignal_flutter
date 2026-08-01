@@ -12,6 +12,10 @@
 .swiftpm/
 migrate_working_dir/
 
+# Local IDE / agent tooling (not part of the public package surface)
+.cursor/
+.agents/
+
 # IntelliJ related
 *.iml
 *.ipr

@@ -9,7 +9,7 @@ AIRSIGNAL_APP_ID=app_your_id_here
 ```
 
 - `appId` is a **public** client id from the Airsignal dashboard.
-- The SDK always uses `https://api.airsignal.dev`.
+- The SDK always talks to Airsignal’s hosted API (fixed; not configurable).
 - **Never** put `nsk_...` REST keys in the example app.
 - Do not commit a real app id; keep the placeholder in git and set your id locally when testing.
 
@@ -20,8 +20,8 @@ flutter run
 ```
 
 ```dart
-await Airsignal.initialize(appId: 'app_...'); // uses https://api.airsignal.dev
-await Airsignal.user.setExternalId('user_123');
+await Airsignal.initialize(appId: 'app_...');
+await Airsignal.login('user_123');
 await Airsignal.optOut();
 ```
 

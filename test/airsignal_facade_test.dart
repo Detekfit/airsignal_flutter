@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:airsignal_flutter/airsignal_flutter.dart';
 import 'package:airsignal_flutter/src/platform/airsignal_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,8 +35,11 @@ class _FakePlatform extends AirsignalPlatform {
   }
 
   @override
-  Future<void> setExternalId(String externalId) async =>
-      calls.add('setExternalId:$externalId');
+  Future<void> login(String externalId) async =>
+      calls.add('login:$externalId');
+
+  @override
+  Future<void> logout() async => calls.add('logout');
 
   @override
   Future<bool> requestPermission({bool fallbackToSettings = true}) async {
@@ -123,7 +128,7 @@ void main() {
 
   test('APIs throw before initialize', () {
     expect(
-      () => Airsignal.user.setExternalId('user'),
+      () => Airsignal.login('user'),
       throwsA(isA<AirsignalNotInitializedException>()),
     );
   });
@@ -133,13 +138,12 @@ void main() {
     expect(fake.calls, isEmpty);
   });
 
-  test('initialize uses fixed api.airsignal.dev', () async {
+  test('initialize uses fixed Airsignal hosted API', () async {
     await Airsignal.initialize(appId: ' app_demo ', platform: fake);
 
     expect(fake.lastAppId, 'app_demo');
-    expect(fake.lastApiBaseUrl, 'https://api.airsignal.dev');
-    expect(Airsignal.apiDomain, 'api.airsignal.dev');
-    expect(Airsignal.apiBaseUrl, 'https://api.airsignal.dev');
+    expect(fake.lastApiBaseUrl, isNotEmpty);
+    expect(fake.lastApiBaseUrl, startsWith('https://'));
     expect(Airsignal.isInitialized, isTrue);
     expect(Airsignal.pushSubscription.subscriberId, 'sub-1');
     expect(fake.calls.first, 'setLogLevel:warn');
@@ -167,11 +171,13 @@ void main() {
   });
 
   test(
-    'user APIs and optOut/optIn delegate to native (single path each)',
+    'login/logout and user APIs delegate to native (single path each)',
     () async {
       await Airsignal.initialize(appId: 'app_1', platform: fake);
 
-      await Airsignal.user.setExternalId('user_123');
+      await Airsignal.login('user_123');
+      await Airsignal.logout();
+      await Airsignal.login('user_456');
       await Airsignal.user.setEmail('a@b.com');
       await Airsignal.user.setName('Ami');
       await Airsignal.user.setPhone('+8801');
@@ -190,7 +196,9 @@ void main() {
       expect(
         fake.calls,
         containsAll(<String>[
-          'setExternalId:user_123',
+          'login:user_123',
+          'logout',
+          'login:user_456',
           'setEmail:a@b.com',
           'setName:Ami',
           'setPhone:+8801',
@@ -204,12 +212,35 @@ void main() {
           'optIn',
         ]),
       );
+      expect(Airsignal.user.externalId, 'user_456');
     },
   );
 
-  test('notification models prefer notifyNotificationId', () {
+  test('login failure does not cache externalId', () async {
+    final failing = _FailingLoginPlatform();
+    await Airsignal.initialize(appId: 'app_1', platform: failing);
+
+    await expectLater(
+      Airsignal.login('user_fail'),
+      throwsA(isA<AirsignalPlatformException>()),
+    );
+    expect(Airsignal.user.externalId, isNull);
+  });
+
+  test('login success caches externalId; logout clears it', () async {
+    await Airsignal.initialize(appId: 'app_1', platform: fake);
+
+    await Airsignal.login('user_ok');
+    expect(Airsignal.user.externalId, 'user_ok');
+
+    await Airsignal.logout();
+    expect(Airsignal.user.externalId, isNull);
+  });
+
+  test('notification models prefer airsignalNotificationId', () {
     final notification = AirsignalNotification.fromMap(<Object?, Object?>{
-      'notifyNotificationId': 'nid-1',
+      'airsignalNotificationId': 'nid-1',
+      'notifyNotificationId': 'legacy-nid',
       'notificationId': 'fcm-msg',
       'title': 'Hello',
       'body': 'World',
@@ -229,10 +260,42 @@ void main() {
     expect(notification.additionalData, <String, dynamic>{'orderId': '1043'});
     expect(notification.additionalData.containsKey('from'), isFalse);
     expect(notification.additionalData.containsKey('launchUrl'), isFalse);
+    expect(notification.additionalData.containsKey('airsignalNotificationId'), isFalse);
+  });
+
+  test('notification models dual-read legacy notifyNotificationId', () {
+    final notification = AirsignalNotification.fromMap(<Object?, Object?>{
+      'notifyNotificationId': 'legacy-nid',
+      'title': 'Hi',
+    });
+    expect(notification.notificationId, 'legacy-nid');
   });
 
   test('sdk version constant is semver-ish', () {
     expect(airsignalSdkVersion, matches(RegExp(r'^\d+\.\d+\.\d+')));
+  });
+
+  test('debug logs redact collect host and paths', () {
+    final logs = <String>[];
+    final previous = Airsignal.debug.logLevel;
+    Airsignal.debug.logLevel = AirsignalLogLevel.error;
+    runZoned(
+      () {
+        Airsignal.debug.error(
+          'fail https://api.airsignal.dev/v1/subscribers '
+          'and path /v1/config/push api.airsignal.dev',
+        );
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) => logs.add(line),
+      ),
+    );
+    Airsignal.debug.logLevel = previous;
+    expect(logs, hasLength(1));
+    expect(logs.single, isNot(contains('api.airsignal.dev')));
+    expect(logs.single, isNot(contains('/v1/')));
+    expect(logs.single, contains('[host]'));
+    expect(logs.single, contains('[path]'));
   });
 
   test('collect auth error codes are stable camelCase', () {
@@ -265,6 +328,13 @@ void main() {
     );
     expect(Airsignal.isInitialized, isFalse);
   });
+}
+
+class _FailingLoginPlatform extends _FakePlatform {
+  @override
+  Future<void> login(String externalId) async {
+    throw const AirsignalPlatformException('login failed: SDK not configured');
+  }
 }
 
 class _FailingAuthPlatform extends _FakePlatform {

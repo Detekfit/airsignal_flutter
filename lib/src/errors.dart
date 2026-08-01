@@ -5,7 +5,7 @@ library;
 ///
 /// Prefer switching on these — never parse free-form [AirsignalException.message] text.
 abstract final class AirsignalErrorCode {
-  /// Missing / blank `X-Notify-App-Id` (HTTP 401).
+  /// Missing / blank `X-AirSignal-App-Id` (HTTP 401).
   static const String invalidAppId = 'invalidAppId';
 
   /// App id not found in Airsignal (HTTP 404).

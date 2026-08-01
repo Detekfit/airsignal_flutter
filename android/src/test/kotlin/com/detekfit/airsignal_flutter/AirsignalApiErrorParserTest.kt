@@ -58,9 +58,13 @@ internal class AirsignalApiErrorParserTest {
             )
         assertEquals(404, ex.statusCode)
         assertEquals("appNotFound", ex.code)
-        assertEquals("No app.", ex.message)
+        assertEquals(
+            AirsignalApiErrorParser.defaultMessage("appNotFound"),
+            ex.message,
+        )
         assertTrue(ex.isCollectAuthFailure)
         assertFalse(ex.message!!.contains("{"))
+        assertFalse(ex.message!!.contains("api.airsignal"))
     }
 
     @Test

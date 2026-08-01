@@ -16,6 +16,7 @@ internal class AirsignalFlutterPluginTest {
     @Test
     fun isPlatformOrReservedDataKey_stripsFcmAndReserved() {
         assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("google.message_id"))
+        assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("airsignalNotificationId"))
         assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("notifyNotificationId"))
         assertTrue(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("title"))
         assertFalse(AirsignalFlutterPlugin.isPlatformOrReservedDataKey("plan"))
@@ -26,7 +27,8 @@ internal class AirsignalFlutterPluginTest {
         val source =
             mapOf<String, Any?>(
                 "title" to "Hello",
-                "notifyNotificationId" to "n1",
+                "airsignalNotificationId" to "n1",
+                "notifyNotificationId" to "legacy",
                 "plan" to "pro",
                 "google.message_id" to "m1",
             )

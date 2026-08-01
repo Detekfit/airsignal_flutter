@@ -41,7 +41,8 @@ internal object AirsignalPushBootstrap {
             } catch (e: Exception) {
                 AirsignalSdk.getInstance(appContext).log(
                     "error",
-                    "Push app already present but unreadable: ${e.message}",
+                    "Push app already present but unreadable: " +
+                        AirsignalLogSanitizer.describeFailure(e),
                 )
                 false
             }
@@ -52,7 +53,7 @@ internal object AirsignalPushBootstrap {
         } catch (e: Exception) {
             AirsignalSdk.getInstance(appContext).log(
                 "error",
-                "Push app initialize failed: ${e.message}",
+                "Push app initialize failed: ${AirsignalLogSanitizer.describeFailure(e)}",
             )
             false
         }

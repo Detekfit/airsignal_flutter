@@ -16,7 +16,7 @@ import 'user.dart';
 /// Entry point for the Airsignal Flutter SDK.
 ///
 /// Dart only validates args and forwards to native. Native owns push delivery,
-/// Airsignal `/v1` HTTP (camelCase, App ID auth), persistence, sessions,
+/// Airsignal collect HTTP (camelCase, App ID auth), persistence, sessions,
 /// heartbeats, and engagement events.
 ///
 /// ```dart
@@ -25,11 +25,8 @@ import 'user.dart';
 class Airsignal with WidgetsBindingObserver {
   Airsignal._();
 
-  /// Fixed Airsignal API host.
-  static const String apiDomain = 'api.airsignal.dev';
-
-  /// Fixed Airsignal API origin (`https://api.airsignal.dev`).
-  static const String apiBaseUrl = 'https://$apiDomain';
+  /// Fixed Airsignal collect origin (internal — not host-facing).
+  static const String _apiBaseUrl = 'https://api.airsignal.dev';
 
   static final Airsignal _instance = Airsignal._();
 
@@ -74,8 +71,8 @@ class Airsignal with WidgetsBindingObserver {
 
   /// Initializes the SDK.
   ///
-  /// [appId] is required. The SDK always talks to [apiBaseUrl]
-  /// (`https://api.airsignal.dev`).
+  /// [appId] is required. The SDK always talks to Airsignal's hosted API
+  /// (fixed; not configurable by the host app).
   ///
   /// [showNotificationOnForeground] defaults to `true`: while the app is
   /// open, pushes still fire Dart will-display listeners and also post a
@@ -124,7 +121,7 @@ class Airsignal with WidgetsBindingObserver {
       await _platform.setLogLevel(AirsignalDebug.instance.logLevel);
       await _platform.initialize(
         appId: trimmedAppId,
-        apiBaseUrl: apiBaseUrl,
+        apiBaseUrl: _apiBaseUrl,
         logLevel: AirsignalDebug.instance.logLevel,
         showNotificationOnForeground: showNotificationOnForeground,
       );
@@ -176,6 +173,30 @@ class Airsignal with WidgetsBindingObserver {
   static Future<void> optIn() async {
     _ensureInitialized();
     await _platform.optIn();
+    _subscription = await _platform.getPushSubscription();
+  }
+
+  /// Switches user context to the account identified by [externalId].
+  ///
+  /// Moves this device's push subscription under that account.
+  static Future<void> login(String externalId) async {
+    _ensureInitialized();
+    final trimmed = externalId.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(externalId, 'externalId', 'must be non-empty');
+    }
+    await _platform.login(trimmed);
+    _user.setCachedExternalId(trimmed);
+    _subscription = await _platform.getPushSubscription();
+  }
+
+  /// Leaves the identified account; this device becomes a new anonymous user.
+  ///
+  /// Does **not** soft-unsubscribe — call [optOut] if pushes should stop.
+  static Future<void> logout() async {
+    _ensureInitialized();
+    await _platform.logout();
+    _user.setCachedExternalId(null);
     _subscription = await _platform.getPushSubscription();
   }
 

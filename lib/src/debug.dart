@@ -78,7 +78,7 @@ class AirsignalDebug {
 
   void _emit(String tag, String message) {
     // ignore: avoid_print — intentional SDK debug sink
-    print('[Airsignal/$tag] $message');
+    print('[Airsignal/$tag] ${_redact(message)}');
   }
 
   static String _redact(String input) {
@@ -90,9 +90,19 @@ class AirsignalDebug {
     );
     out = out.replaceAllMapped(tokenPattern, (m) => '${m[1]}${m[2]}…');
     out = out.replaceAllMapped(RegExp(r'\bnsk_[A-Za-z0-9]+'), (_) => 'nsk_***');
+    // Never surface collect host / paths in host-facing logs.
+    out = out.replaceAll(
+      RegExp(r'https?://[^\s]+', caseSensitive: false),
+      '[host]',
+    );
+    out = out.replaceAll(
+      RegExp(r'api\.airsignal\.dev', caseSensitive: false),
+      '[host]',
+    );
+    out = out.replaceAll(RegExp(r'/v1/[A-Za-z0-9_\-./?=&%]*'), '[path]');
     return out;
   }
 }
 
 /// Package version reported for docs / User-Agent metadata on native.
-const String airsignalSdkVersion = '0.4.1';
+const String airsignalSdkVersion = '0.5.0';

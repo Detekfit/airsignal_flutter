@@ -4,10 +4,10 @@ library;
 import 'errors.dart';
 import 'platform/airsignal_platform.dart';
 
-/// User / identity namespace (single public entry for profile + identity).
+/// User / identity namespace (profile + tags; account switch is [Airsignal.login]).
 ///
 /// ```dart
-/// await Airsignal.user.setExternalId('user_123');
+/// await Airsignal.login('user_123');
 /// await Airsignal.user.addTags({'plan': 'pro'});
 /// await Airsignal.user.addAliases({'facebookId': '102938'});
 /// ```
@@ -34,7 +34,7 @@ class AirsignalUser {
   /// Public Airsignal subscriber UUID (send targeting / dashboard).
   String? get subscriberId => _subscriberId();
 
-  /// Last known external user id (cached after [setExternalId]).
+  /// Last known external user id (cached after [Airsignal.login]).
   String? get externalId => _externalId;
 
   /// Last known email (cached).
@@ -46,22 +46,9 @@ class AirsignalUser {
   /// Last known phone (cached; collect now, SMS send later).
   String? get phone => _phone;
 
-  /// Links [externalId] to the **current** device subscriber (identity only).
-  ///
-  /// Native upsert always includes persisted `subscriberId` + internal push
-  /// `subscriptionId` (and push token when known).
-  ///
-  /// ```dart
-  /// await Airsignal.user.setExternalId('user_123');
-  /// ```
-  Future<void> setExternalId(String id) async {
-    _ensureInitialized();
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) {
-      throw ArgumentError.value(id, 'id', 'must be non-empty');
-    }
-    await _platform().setExternalId(trimmed);
-    _externalId = trimmed;
+  /// Updates cached external id after [Airsignal.login] / [Airsignal.logout].
+  void setCachedExternalId(String? id) {
+    _externalId = id;
   }
 
   /// Sets subscriber email (native sync; server sets `emailSubscribed`).

@@ -1,5 +1,7 @@
 # airsignal_flutter
 
+![Airsignal Flutter](images/airsignal-flutter.png)
+
 Flutter SDK for **Airsignal** push notifications.
 
 Maintained by [Detekfit](https://github.com/Detekfit).
@@ -12,7 +14,7 @@ Host apps need **only this package** — Airsignal owns push setup for you.
 
 ```yaml
 dependencies:
-  airsignal_flutter: ^0.4.1
+  airsignal_flutter: ^0.5.0
 ```
 
 ## Quickstart
@@ -42,9 +44,11 @@ Future<void> main() async {
 On a bad / unknown app id, `initialize` throws `AirsignalCollectAuthException` (`appNotFound`, `invalidAppId`, or `appDisabled`) — switch on `e.code` / `AirsignalErrorCode`, not the message text.
 ```dart
 await Airsignal.notifications.requestPermission();
-await Airsignal.user.setExternalId('user_123');
+await Airsignal.login('user_123');
 await Airsignal.user.addTags({'plan': 'pro'});
 await Airsignal.optOut();
+// Leave account (still subscribed unless you also optOut):
+// await Airsignal.logout();
 ```
 
 ### `initialize` options
@@ -54,7 +58,7 @@ await Airsignal.optOut();
 | `appId` | required | Public app id from the Airsignal dashboard |
 | `showNotificationOnForeground` | `true` | Show a tray banner while the app is open |
 
-API host is always `https://api.airsignal.dev`. Body-click `https` `launchUrl` values always open in the system browser.
+Talks only to Airsignal’s hosted API (fixed; not host-configurable). Body-click `https` `launchUrl` values always open in the system browser.
 
 ### Foreground tray
 

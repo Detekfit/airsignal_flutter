@@ -85,7 +85,7 @@ class AirsignalNotificationOpenReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             AirsignalSdk.getInstance(context).log(
                 "warn",
-                "bringAppToForeground failed: ${e.message}",
+                "bringAppToForeground failed: ${AirsignalLogSanitizer.describeFailure(e)}",
             )
         }
     }
@@ -126,7 +126,10 @@ class AirsignalNotificationOpenReceiver : BroadcastReceiver() {
                 context.applicationContext.startActivity(view)
                 sdk.log("verbose", "opened launchUrl host=${uri.host}")
             } catch (e: Exception) {
-                sdk.log("warn", "open launchUrl failed: ${e.message}")
+                sdk.log(
+                    "warn",
+                    "open launchUrl failed: ${AirsignalLogSanitizer.describeFailure(e)}",
+                )
             }
         }
     }

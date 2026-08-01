@@ -73,7 +73,7 @@ internal object AirsignalApiErrorParser {
             CODE_APP_NOT_FOUND -> "Airsignal app not found for the given app id."
             CODE_APP_DISABLED -> "This Airsignal app is disabled."
             CODE_PUSH_TOKEN_IN_USE -> "Push token already in use — refreshing."
-            else -> "Airsignal API request failed."
+            else -> "Airsignal request failed."
         }
     }
 }

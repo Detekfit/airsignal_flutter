@@ -23,12 +23,14 @@ abstract class AirsignalPlatform {
     throw UnimplementedError('initialize() has not been implemented.');
   }
 
-  /// Associates the device with [externalId] (identity link — not auth).
-  ///
-  /// Native always resends persisted `subscriberId` + internal `subscriptionId`
-  /// so the server updates the **current** subscriber rather than creating a new one.
-  Future<void> setExternalId(String externalId) {
-    throw UnimplementedError('setExternalId() has not been implemented.');
+  /// Switches user context to the account identified by [externalId].
+  Future<void> login(String externalId) {
+    throw UnimplementedError('login() has not been implemented.');
+  }
+
+  /// Leaves the identified account; this device becomes anonymous again.
+  Future<void> logout() {
+    throw UnimplementedError('logout() has not been implemented.');
   }
 
   /// Requests notification permission; native registers on grant.
@@ -227,10 +229,15 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
   }
 
   @override
-  Future<void> setExternalId(String externalId) async {
-    await _invoke<void>('setExternalId', <String, dynamic>{
+  Future<void> login(String externalId) async {
+    await _invoke<void>('login', <String, dynamic>{
       'externalId': externalId,
     });
+  }
+
+  @override
+  Future<void> logout() async {
+    await _invoke<void>('logout');
   }
 
   @override

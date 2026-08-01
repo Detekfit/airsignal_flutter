@@ -13,21 +13,23 @@ import kotlin.math.pow
 /**
  * HTTPS JSON client for Airsignal **collect + engagement** APIs (receive path only).
  *
- * Auth: `X-Notify-App-Id` only (stable wire header name). Never sends `nsk_...` REST keys.
+ * Auth: `X-AirSignal-App-Id` only. Never sends `nsk_...` REST keys.
  * JSON: camelCase.
  *
  * Collect:
  * - GET  /config/push
  * - POST /subscribers
+ * - POST /subscribers/login
+ * - POST /subscribers/logout
  * - POST /subscribers/{id}/heartbeat
  * - POST /subscribers/{id}/sessions
  * - POST /subscribers/{id}/unsubscribe[?pushOnly=true]
  * - PUT/DELETE /subscribers/{id}/tags
  * - PUT/DELETE /subscribers/{id}/aliases[/{key}]
- * - POST /subscriptions (push-channel attach after upsert)
+ * - POST /subscriptions (push-channel attach after upsert; `/devices` unused)
  *
  * Engagement:
- * - POST /notifications/{notifyNotificationId}/events
+ * - POST /notifications/{airsignalNotificationId}/events
  */
 internal class AirsignalApiClient(
     private val appId: String,
@@ -45,6 +47,16 @@ internal class AirsignalApiClient(
     /** Upsert subscriber + optional push token + device metadata. No tags/aliases here. */
     fun upsertSubscriber(body: JSONObject): JSONObject {
         return requestJson("POST", "/subscribers", body, retryable = true)
+    }
+
+    /** Switch this device onto the account for externalId. */
+    fun login(body: JSONObject): JSONObject {
+        return requestJson("POST", "/subscribers/login", body, retryable = true)
+    }
+
+    /** Leave identified account; this device becomes anonymous. */
+    fun logout(body: JSONObject): JSONObject {
+        return requestJson("POST", "/subscribers/logout", body, retryable = true)
     }
 
     fun heartbeat(subscriberId: String, body: JSONObject) {
@@ -135,13 +147,13 @@ internal class AirsignalApiClient(
     }
 
     /**
-     * Engagement analytics: received / clicked / buttonClicked.
+     * Engagement analytics: clicked / buttonClicked.
      * Idempotent per subscriber+type on the server.
      */
-    fun trackNotificationEvent(notifyNotificationId: String, body: JSONObject) {
+    fun trackNotificationEvent(airsignalNotificationId: String, body: JSONObject) {
         requestJson(
             "POST",
-            "/notifications/$notifyNotificationId/events",
+            "/notifications/$airsignalNotificationId/events",
             body,
             retryable = true,
             allowEmpty = true,
@@ -197,7 +209,7 @@ internal class AirsignalApiClient(
             doInput = true
             doOutput = body != null && method != "GET"
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("X-Notify-App-Id", appId)
+            setRequestProperty("X-AirSignal-App-Id", appId)
             setRequestProperty("User-Agent", "airsignal_flutter/$sdkVersion")
             // Never set Authorization / nsk_ keys.
         }
@@ -271,17 +283,15 @@ internal class AirsignalHttpException(
             val message =
                 when {
                     code != null && AirsignalApiErrorParser.isCollectAuthCode(code) ->
-                        parsed.message?.takeIf { it.isNotBlank() }
-                            ?: AirsignalApiErrorParser.defaultMessage(code)
+                        AirsignalApiErrorParser.defaultMessage(code)
                     code != null ->
-                        parsed.message?.takeIf { it.isNotBlank() }
-                            ?: "Airsignal API failed with status $statusCode ($code)"
-                    else -> "Airsignal API failed with status $statusCode"
+                        AirsignalApiErrorParser.defaultMessage(code)
+                    else -> "Airsignal request failed."
                 }
             return AirsignalHttpException(
                 statusCode = statusCode,
                 code = code,
-                message = message,
+                message = AirsignalLogSanitizer.sanitize(message),
             )
         }
     }

@@ -7,11 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-08-02
+
+### Breaking
+
+- **`Airsignal.apiDomain` / `Airsignal.apiBaseUrl` removed.** The collect host is fixed and now private to the SDK; there is no public API to read or configure it.
+- **`Airsignal.user.setExternalId` removed** (no deprecation period). Use `Airsignal.login(externalId)` / `Airsignal.logout()` instead.
+
+### Changed
+
+- **Collect auth header:** `X-AirSignal-App-Id` (replaces `X-Notify-App-Id`) to match the live Airsignal API.
+- **Engagement notification id:** prefer push payload data key `airsignalNotificationId` (dual-read legacy `notifyNotificationId` / `notificationId`).
+- **Branded logs:** host-facing logcat / Dart logs redact the collect host, URLs, and `/v1` paths; network failures say “couldn't reach Airsignal” instead of leaking the API host.
+- **Identity:** `Airsignal.login(externalId)` / `Airsignal.logout()` now throw (never a silent success) when the SDK isn't configured or the request fails; the cached `externalId` only updates after the server confirms.
+- **Delivered = accepted for delivery:** SDK no longer posts `type: "received"`. Dashboard Delivered comes from the server's delivery confirmation; SDK only reports `clicked` / `buttonClicked`.
+
 ### Fixed
 
-- **Notification Click Callbacks**: Resolved issue where clicking FCM notifications from background/killed state failed to trigger `Airsignal.notifications.addClickListener`.
-- **Notification ID Parsing**: Extended `extractAirsignalNotificationId` to recognize `notificationId`, `id`, and snake_case variants in addition to `notifyNotificationId`.
-- **Engagement Tracking**: Ensure click and delivery engagement events (`POST /v1/notifications/{id}/events`) are posted using `subscriptionId` even if `subscriberId` is pending.
+- **Notification Click Callbacks**: Resolved issue where clicking push notifications from background/killed state failed to trigger `Airsignal.notifications.addClickListener`.
+- **Notification ID Parsing**: Prefer `airsignalNotificationId`; still dual-read `notifyNotificationId`, `notificationId`, `id`, and snake_case variants.
+- **Engagement Tracking**: Ensure click engagement events (`POST /v1/notifications/{id}/events`) are posted using `subscriptionId` even if `subscriberId` is pending.
 - **Payload Parsing**: Improved Dart `AirsignalNotification.fromMap` to merge root map keys so `event.notification.additionalData` correctly delivers all custom send data.
 
 ## [0.4.1] - 2026-07-28
@@ -19,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `POST /v1/subscriptions` for push-channel attach (**no** `/devices` fallback)
-- Outbound token dual-send: preferred `pushToken` + short `token` (still no `fcmToken`)
+- Outbound token dual-send: preferred `pushToken` + short `token` (no legacy raw token field)
 - Nested `device` prefers `appVer` / `sdkVer` (dual-writes legacy `appVersion` / `sdkVersion`)
 - Upsert response parsing: `subscriber.channels`, `subscriptions[]`, compat `device` / `devices`
 - Persist optional email-channel `subscriptionId` privately (still not exposed on MethodChannel)
@@ -54,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Warm notification taps no longer double-fire click / CTR / launchUrl (single activity delivery path)
 - Click intents require a one-time token issued when the tray notification is posted
-- Host FirebaseApp project mismatch is detected and refused (no silent wrong-project token)
+- Host app with a conflicting default push project is detected and refused (no silent wrong-project token)
 - `preventDefault` decision timeout raised to 2s
 - Action-button taps dismiss the tray notification
 - Image / launchUrl open restricted to `https`
@@ -73,8 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Version **0.4.0** — Android-first; iOS documented as stub until APNs
-- `Airsignal.initialize` takes `appId` only for the API — always uses `https://api.airsignal.dev` (no custom `apiDomain`)
+- Version **0.4.0** — Android-first; iOS documented as a stub until native iOS push delivery ships
+- `Airsignal.initialize` takes `appId` only for the API — always uses the fixed Airsignal hosted endpoint (no custom `apiDomain`)
 - Collect wire: `GET /v1/config/push`; request bodies use `pushToken`
 - License: **Modified MIT** (Airsignal service-use condition; see `LICENSE`)
 - Docs describe Airsignal as the hosted push platform (no “self-hosted” wording)
@@ -99,7 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `Airsignal.initialize(appId:)` — `apiDomain` is **optional**; defaults to `api.airsignal.dev` → `https://api.airsignal.dev`
+- `Airsignal.initialize(appId:)` — `apiDomain` is **optional**; defaults to the Airsignal hosted endpoint
 - Removed required `apiBaseUrl` from the public initialize API
 
 ## [0.3.2] - 2026-07-28
@@ -156,9 +171,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Thin Dart MethodChannel facade; native owns FCM, Airsignal `/v1` HTTP, persistence, heartbeats
+- Thin Dart MethodChannel facade; native owns push delivery, Airsignal `/v1` HTTP, persistence, heartbeats
 - Dart pubspec depends only on `flutter` (MethodChannel facade; no third-party Dart deps)
 - `Airsignal.initialize(appId:, apiBaseUrl:)` — both required; forwarded to native
 - `Airsignal.login` / `logout`, `Airsignal.user.setEmail` / `setName`
 - `Airsignal.notifications.requestPermission`, click + foreground will-display listeners
-- Native FCM via programmatic `FirebaseOptions` from `GET /v1/config/firebase`
+- Native push delivery configured programmatically from server-provided push config

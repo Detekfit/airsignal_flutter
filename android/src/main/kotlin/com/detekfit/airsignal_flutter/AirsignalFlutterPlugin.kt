@@ -95,7 +95,7 @@ class AirsignalFlutterPlugin :
             "initialize" -> {
                 val appId = call.argument<String>("appId")?.trim().orEmpty()
                 val apiBaseUrl = call.argument<String>("apiBaseUrl")?.trim().orEmpty()
-                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.4.1"
+                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.5.0"
                 if (appId.isEmpty() || apiBaseUrl.isEmpty()) {
                     result.error(
                         "invalid_args",
@@ -123,11 +123,21 @@ class AirsignalFlutterPlugin :
                         val code = e.code?.takeIf { AirsignalApiErrorParser.isCollectAuthCode(it) }
                             ?: "initialize_failed"
                         mainHandler.post {
-                            result.error(code, e.message, null)
+                            result.error(
+                                code,
+                                AirsignalLogSanitizer.sanitize(
+                                    e.message ?: AirsignalLogSanitizer.describeFailure(e),
+                                ),
+                                null,
+                            )
                         }
                     } catch (e: Exception) {
                         mainHandler.post {
-                            result.error("initialize_failed", e.message, null)
+                            result.error(
+                                "initialize_failed",
+                                AirsignalLogSanitizer.describeFailure(e),
+                                null,
+                            )
                         }
                     }
                 }
@@ -139,15 +149,42 @@ class AirsignalFlutterPlugin :
                 result.success(pending)
             }
 
-            "setExternalId" -> {
+            "login" -> {
                 val externalId = call.argument<String>("externalId")?.trim().orEmpty()
                 if (externalId.isEmpty()) {
                     result.error("invalid_args", "externalId is required", null)
                     return
                 }
                 bg.execute {
-                    sdk.setExternalId(externalId)
-                    mainHandler.post { result.success(null) }
+                    try {
+                        sdk.login(externalId)
+                        mainHandler.post { result.success(null) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error(
+                                "login_failed",
+                                AirsignalLogSanitizer.describeFailure(e),
+                                null,
+                            )
+                        }
+                    }
+                }
+            }
+
+            "logout" -> {
+                bg.execute {
+                    try {
+                        sdk.logout()
+                        mainHandler.post { result.success(null) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error(
+                                "logout_failed",
+                                AirsignalLogSanitizer.describeFailure(e),
+                                null,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -658,8 +695,10 @@ class AirsignalFlutterPlugin :
             if (extras.containsKey("google.message_id") ||
                 extras.containsKey("gcm.message_id") ||
                 extras.containsKey("from") ||
+                extras.containsKey("airsignalNotificationId") ||
                 extras.containsKey("notifyNotificationId") ||
                 extras.containsKey("notificationId") ||
+                extras.containsKey("airsignal_notification_id") ||
                 extras.containsKey("notify_notification_id") ||
                 extras.containsKey("launchUrl")
             ) {
@@ -736,6 +775,7 @@ class AirsignalFlutterPlugin :
                 "actionId",
                 "notifyActionId",
                 "notificationId",
+                "airsignalNotificationId",
                 "notifyNotificationId",
                 "androidButtons",
             )
