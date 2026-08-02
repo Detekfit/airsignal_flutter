@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed `Airsignal.apiDomain` / `Airsignal.apiBaseUrl`. The API host is fixed internally and is no longer readable or configurable.
 - Removed `Airsignal.user.setExternalId`. Use `Airsignal.login(externalId)` / `Airsignal.logout()` instead.
+- Removed `AirsignalPushSubscription.token`. Push tokens stay native-only; target sends with `subscriberId` / `externalId`.
+- Removed non-product host APIs: `Airsignal.instance`, `AirsignalNotification.rawPayload`, `airsignalSdkVersion`, listener dispatch helpers, user cache helpers, and `Airsignal.debug` emit/forwarder methods. Keep `Airsignal.debug.setLogLevel`.
 
 ### Changed
 

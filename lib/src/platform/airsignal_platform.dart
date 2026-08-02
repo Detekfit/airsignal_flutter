@@ -230,9 +230,7 @@ class MethodChannelAirsignalPlatform extends AirsignalPlatform {
 
   @override
   Future<void> login(String externalId) async {
-    await _invoke<void>('login', <String, dynamic>{
-      'externalId': externalId,
-    });
+    await _invoke<void>('login', <String, dynamic>{'externalId': externalId});
   }
 
   @override

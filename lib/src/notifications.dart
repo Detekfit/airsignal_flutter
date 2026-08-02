@@ -1,9 +1,4 @@
-/// Notifications permission + listener namespace.
-library;
-
-import 'errors.dart';
-import 'models/notification_event.dart';
-import 'platform/airsignal_platform.dart';
+part of 'airsignal.dart';
 
 /// Notifications permission + click / foreground listeners.
 class AirsignalNotifications {
@@ -75,11 +70,7 @@ class AirsignalNotifications {
     _foregroundListeners.remove(listener);
   }
 
-  /// Dispatches a click event to listeners (used by the facade).
-  ///
-  /// If no listeners are registered yet (common on cold start), the event is
-  /// queued until [addClickListener].
-  void dispatchClick(AirsignalClickEvent event) {
+  void _dispatchClick(AirsignalClickEvent event) {
     if (_clickListeners.isEmpty) {
       _pendingClicks
         ..clear()
@@ -91,8 +82,7 @@ class AirsignalNotifications {
     }
   }
 
-  /// Dispatches a foreground event to listeners (used by the facade).
-  void dispatchForeground(AirsignalForegroundWillDisplayEvent event) {
+  void _dispatchForeground(AirsignalForegroundWillDisplayEvent event) {
     for (final listener in List<AirsignalForegroundWillDisplayListener>.from(
       _foregroundListeners,
     )) {
@@ -100,8 +90,7 @@ class AirsignalNotifications {
     }
   }
 
-  /// Clears listeners (tests).
-  void clearListeners() {
+  void _clearListeners() {
     _clickListeners.clear();
     _foregroundListeners.clear();
     _pendingClicks.clear();

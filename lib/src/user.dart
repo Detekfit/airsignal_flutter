@@ -1,8 +1,4 @@
-/// User identity namespace — delegates to native.
-library;
-
-import 'errors.dart';
-import 'platform/airsignal_platform.dart';
+part of 'airsignal.dart';
 
 /// User / identity namespace (profile + tags; account switch is [Airsignal.login]).
 ///
@@ -45,11 +41,6 @@ class AirsignalUser {
 
   /// Last known phone (cached; collect now, SMS send later).
   String? get phone => _phone;
-
-  /// Updates cached external id after [Airsignal.login] / [Airsignal.logout].
-  void setCachedExternalId(String? id) {
-    _externalId = id;
-  }
 
   /// Sets subscriber email (native sync; server sets `emailSubscribed`).
   Future<void> setEmail(String email) async {
@@ -144,8 +135,11 @@ class AirsignalUser {
     await _platform().removeAlias(k);
   }
 
-  /// Clears local identity cache (e.g. after [Airsignal.resetForTest]).
-  void clearCache() {
+  void _setCachedExternalId(String? id) {
+    _externalId = id;
+  }
+
+  void _clearCache() {
     _externalId = null;
     _email = null;
     _name = null;

@@ -8,11 +8,9 @@
 /// ```
 library;
 
-export 'src/airsignal.dart' show Airsignal;
-export 'src/debug.dart'
-    show AirsignalDebug, AirsignalLogLevel, airsignalSdkVersion;
+export 'src/airsignal.dart'
+    show Airsignal, AirsignalNotifications, AirsignalUser;
+export 'src/debug.dart' show AirsignalDebug, AirsignalLogLevel;
 export 'src/errors.dart';
 export 'src/models/notification_event.dart';
 export 'src/models/push_subscription.dart';
-export 'src/notifications.dart' show AirsignalNotifications;
-export 'src/user.dart' show AirsignalUser;

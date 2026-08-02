@@ -12,7 +12,6 @@ class AirsignalNotification {
     this.imageUrl,
     this.actionId,
     this.additionalData = const <String, dynamic>{},
-    this.rawPayload = const <String, dynamic>{},
   });
 
   /// Server notification id when present.
@@ -42,9 +41,6 @@ class AirsignalNotification {
   /// - Platform transport keys are never host additionalData
   final Map<String, dynamic> additionalData;
 
-  /// Full platform payload for advanced handling.
-  final Map<String, dynamic> rawPayload;
-
   /// Parses a MethodChannel map (camelCase preferred).
   factory AirsignalNotification.fromMap(Map<Object?, Object?> map) {
     final data = <String, dynamic>{};
@@ -72,8 +68,6 @@ class AirsignalNotification {
       return null;
     }
 
-    // Host-facing additionalData: only custom keys from the Airsignal send `data`
-    // map. Strip FCM/Google transport keys and SDK reserved fields.
     final additionalData = <String, dynamic>{};
     for (final entry in data.entries) {
       if (!_isPlatformOrReservedDataKey(entry.key)) {
@@ -92,7 +86,6 @@ class AirsignalNotification {
       imageUrl: pick('imageUrl'),
       actionId: pick('actionId') ?? pick('notifyActionId'),
       additionalData: additionalData,
-      rawPayload: map.map((key, value) => MapEntry(key.toString(), value)),
     );
   }
 
@@ -105,7 +98,6 @@ class AirsignalNotification {
     }
     final lower = k.toLowerCase();
 
-    // Platform transport extras (not host additionalData).
     if (lower == 'from' ||
         lower == 'collapse_key' ||
         lower == 'google.message_id' ||
@@ -116,7 +108,6 @@ class AirsignalNotification {
       return true;
     }
 
-    // Airsignal reserved (exposed as typed fields, not additionalData).
     const reserved = <String>{
       'title',
       'body',
@@ -136,7 +127,6 @@ class AirsignalNotification {
       return true;
     }
 
-    // Plugin internal intent markers.
     if (lower.startsWith('airsignal_flutter')) {
       return true;
     }

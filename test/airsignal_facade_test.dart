@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:airsignal_flutter/airsignal_flutter.dart';
+import 'package:airsignal_flutter/src/debug.dart';
 import 'package:airsignal_flutter/src/platform/airsignal_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,7 +11,6 @@ class _FakePlatform extends AirsignalPlatform {
   final List<String> calls = <String>[];
   AirsignalPushSubscription subscription = const AirsignalPushSubscription(
     subscriberId: 'sub-1',
-    token: 'tok',
     optedIn: true,
   );
 
@@ -35,8 +35,7 @@ class _FakePlatform extends AirsignalPlatform {
   }
 
   @override
-  Future<void> login(String externalId) async =>
-      calls.add('login:$externalId');
+  Future<void> login(String externalId) async => calls.add('login:$externalId');
 
   @override
   Future<void> logout() async => calls.add('logout');
@@ -260,7 +259,10 @@ void main() {
     expect(notification.additionalData, <String, dynamic>{'orderId': '1043'});
     expect(notification.additionalData.containsKey('from'), isFalse);
     expect(notification.additionalData.containsKey('launchUrl'), isFalse);
-    expect(notification.additionalData.containsKey('airsignalNotificationId'), isFalse);
+    expect(
+      notification.additionalData.containsKey('airsignalNotificationId'),
+      isFalse,
+    );
   });
 
   test('notification models dual-read legacy notifyNotificationId', () {
@@ -281,7 +283,7 @@ void main() {
     Airsignal.debug.logLevel = AirsignalLogLevel.error;
     runZoned(
       () {
-        Airsignal.debug.error(
+        AirsignalSdkLog.error(
           'fail https://api.airsignal.dev/v1/subscribers '
           'and path /v1/config/push api.airsignal.dev',
         );

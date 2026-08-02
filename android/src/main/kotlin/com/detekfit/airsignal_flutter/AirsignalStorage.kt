@@ -242,11 +242,10 @@ internal class AirsignalStorage(context: Context) {
             .apply()
     }
 
-    /** Public snapshot for host apps — never includes [subscriptionId]. */
+    /** Public snapshot for host apps — never includes tokens or [subscriptionId]. */
     fun subscriptionMap(): Map<String, Any?> =
         mapOf(
             "subscriberId" to subscriberId,
-            "token" to pushToken,
             "optedIn" to pushEnabled,
         )
 

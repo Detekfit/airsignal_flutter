@@ -14,83 +14,83 @@ enum AirsignalLogLevel {
   /// **Default.** Still prints the one-line `initialized appId=…` message.
   warn,
 
-  /// Operational info (push token, user sync, etc.) plus the init line.
+  /// Operational info (user sync, etc.) plus the init line.
   info,
 
   /// Verbose tracing (tokens redacted).
   verbose,
 }
 
-/// Controls SDK log output (Dart + forwarded to native).
+/// Host-facing debug controls.
 class AirsignalDebug {
   AirsignalDebug._();
 
-  /// Shared debug instance used by [Airsignal.debug].
   static final AirsignalDebug instance = AirsignalDebug._();
 
   /// Default [warn]: only the init line unless [setLogLevel] raises verbosity.
   AirsignalLogLevel logLevel = AirsignalLogLevel.warn;
 
-  /// Optional native forwarder (wired by [Airsignal] when a platform is ready).
-  void Function(AirsignalLogLevel level)? nativeForwarder;
-
-  /// Sets Dart + native log level (native is updated when a forwarder is attached).
+  /// Sets Dart + native log level.
   void setLogLevel(AirsignalLogLevel level) {
     logLevel = level;
-    nativeForwarder?.call(level);
+    AirsignalSdkLog.bindNative?.call(level);
   }
+}
 
-  /// One-line init summary — shown at every level except [AirsignalLogLevel.none].
-  void initialized(String message) {
-    if (logLevel == AirsignalLogLevel.none) {
+/// Package-internal log sink (not exported from the package barrel).
+class AirsignalSdkLog {
+  AirsignalSdkLog._();
+
+  static void Function(AirsignalLogLevel level)? bindNative;
+
+  static void initialized(String message) {
+    if (AirsignalDebug.instance.logLevel == AirsignalLogLevel.none) {
       return;
     }
     _emit('INFO', message);
   }
 
-  /// Logs an error when enabled.
-  void error(String message) {
-    if (logLevel.index >= AirsignalLogLevel.error.index) {
+  static void error(String message) {
+    if (AirsignalDebug.instance.logLevel.index >=
+        AirsignalLogLevel.error.index) {
       _emit('ERROR', message);
     }
   }
 
-  /// Logs a warning when enabled.
-  void warn(String message) {
-    if (logLevel.index >= AirsignalLogLevel.warn.index) {
+  static void warn(String message) {
+    if (AirsignalDebug.instance.logLevel.index >=
+        AirsignalLogLevel.warn.index) {
       _emit('WARN', message);
     }
   }
 
-  /// Logs info when enabled ([AirsignalLogLevel.info] or higher).
-  void info(String message) {
-    if (logLevel.index >= AirsignalLogLevel.info.index) {
+  static void info(String message) {
+    if (AirsignalDebug.instance.logLevel.index >=
+        AirsignalLogLevel.info.index) {
       _emit('INFO', message);
     }
   }
 
-  /// Logs verbose traces when enabled (tokens redacted).
-  void verbose(String message) {
-    if (logLevel.index >= AirsignalLogLevel.verbose.index) {
-      _emit('VERBOSE', _redact(message));
+  static void verbose(String message) {
+    if (AirsignalDebug.instance.logLevel.index >=
+        AirsignalLogLevel.verbose.index) {
+      _emit('VERBOSE', redact(message));
     }
   }
 
-  void _emit(String tag, String message) {
+  static void _emit(String tag, String message) {
     // ignore: avoid_print — intentional SDK debug sink
-    print('[Airsignal/$tag] ${_redact(message)}');
+    print('[Airsignal/$tag] ${redact(message)}');
   }
 
-  static String _redact(String input) {
+  static String redact(String input) {
     var out = input;
-    // Split pattern avoids dart format churn across SDK patch versions.
     final tokenPattern = RegExp(
       r'((?:fcmToken|pushToken|token)["\s:=]+)'
       r'([A-Za-z0-9_\-:]{8})[A-Za-z0-9_\-:]+',
     );
     out = out.replaceAllMapped(tokenPattern, (m) => '${m[1]}${m[2]}…');
     out = out.replaceAllMapped(RegExp(r'\bnsk_[A-Za-z0-9]+'), (_) => 'nsk_***');
-    // Never surface collect host / paths in host-facing logs.
     out = out.replaceAll(
       RegExp(r'https?://[^\s]+', caseSensitive: false),
       '[host]',
@@ -104,5 +104,5 @@ class AirsignalDebug {
   }
 }
 
-/// Package version reported for docs / User-Agent metadata on native.
+/// Package version for native User-Agent metadata (not a host product API).
 const String airsignalSdkVersion = '0.5.0';

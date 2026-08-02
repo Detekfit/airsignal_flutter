@@ -40,7 +40,7 @@ hosts do not ship third-party push config files for Airsignal.
 4. **camelCase JSON** on the wire.
 5. **App ID auth only** in the client — header `X-AirSignal-App-Id`. Never ship `nsk_…`.
 6. **Soft opt-out only** — prefer `unsubscribe?pushOnly=true`.
-7. **Hide channel UUIDs** — persist push (and optional email) `subscriptionId` privately; expose `subscriberId` only.
+7. **Hide channel UUIDs and push tokens** — persist push (and optional email) `subscriptionId` and delivery tokens privately; expose `subscriberId` only.
 8. **Android-first** — keep MethodChannel stable for future iOS.
 9. **Brand = Airsignal / push** — public docs, logs, comments, and API names. Never market transport vendors or competitor SDKs as the product.
 10. **Logs stay branded** — redact tokens, collect host, full URLs, and `/v1` paths (`AirsignalLogSanitizer` / Dart redact). Prefer “couldn't reach Airsignal”.
@@ -51,10 +51,11 @@ hosts do not ship third-party push config files for Airsignal.
 
 - `Airsignal.initialize(appId:, showNotificationOnForeground:)`
 - `Airsignal.login` / `logout` · `user` · `notifications` · `optIn` / `optOut`
-- `pushSubscription` · `debug`
+- `pushSubscription` (`subscriberId`, `optedIn`) · `debug.setLogLevel`
 - Listeners **before** `initialize` (cold-start opens).
 - `preventDefault()` on foreground display must be **synchronous**.
 - Body-click `https` `launchUrl` always opens in the browser.
+- Do **not** expose push tokens, raw platform payloads, dispatch helpers, or debug emit APIs.
 
 ---
 
@@ -139,7 +140,7 @@ Ship-critical native units stay tracked: messaging service, push bootstrap, open
 | `W-ATT` | Channel attach = `POST /v1/subscriptions` **only** (no devices alias in client) |
 | `W-ENG` | `POST /v1/notifications/{id}/events` · types `clicked`/`buttonClicked` only · id key prefer `airsignalNotificationId` (dual-read legacy) |
 | `DEV` | Nested `device`: prefer `appVer`/`sdkVer`/`country`/`timezone`/`platform`; dual-write legacy `appVersion`/`sdkVersion` |
-| `ID-HIDE` | Persist push (+ optional email) `subscriptionId` privately; MethodChannel exposes `subscriberId` only |
+| `ID-HIDE` | Persist push (+ optional email) `subscriptionId` and delivery tokens privately; MethodChannel exposes `subscriberId` (+ `optedIn`) only — never `token`/`pushToken` |
 | `T0` | Android **delivery stack** must stay: Gradle messaging artifact + BOM, service subclass + messaging intent filter, programmatic app options from `W-CFG`. Brand scrub ≠ remove `T0`. Prefs may keep legacy token key for upgrades only. |
 | `T0-GUARD` | Host default push app for another project/sender → refuse |
 | `L-SAFE` | All log sinks through sanitizer/redact; MethodChannel errors branded |

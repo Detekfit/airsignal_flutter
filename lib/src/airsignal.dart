@@ -7,10 +7,12 @@ import 'package:flutter/widgets.dart';
 
 import 'debug.dart';
 import 'errors.dart';
+import 'models/notification_event.dart';
 import 'models/push_subscription.dart';
-import 'notifications.dart';
 import 'platform/airsignal_platform.dart';
-import 'user.dart';
+
+part 'notifications.dart';
+part 'user.dart';
 
 /// Entry point for the Airsignal Flutter SDK.
 ///
@@ -28,9 +30,6 @@ class Airsignal with WidgetsBindingObserver {
   static const String _apiBaseUrl = 'https://api.airsignal.dev';
 
   static final Airsignal _instance = Airsignal._();
-
-  /// Shared singleton (internal). Public API is static for a simple host DX.
-  static Airsignal get instance => _instance;
 
   static AirsignalPlatform _platform = AirsignalPlatform.instance;
   static bool _initialized = false;
@@ -50,7 +49,7 @@ class Airsignal with WidgetsBindingObserver {
     isInitialized: () => _initialized,
   );
 
-  /// Debug / logging controls.
+  /// Debug / logging controls (`setLogLevel`).
   static AirsignalDebug get debug => AirsignalDebug.instance;
 
   /// User identity namespace.
@@ -106,15 +105,15 @@ class Airsignal with WidgetsBindingObserver {
       }
 
       _platform.setEventHandlers(
-        onClick: _notifications.dispatchClick,
-        onForeground: _notifications.dispatchForeground,
+        onClick: _notifications._dispatchClick,
+        onForeground: _notifications._dispatchForeground,
         onSubscriptionChanged: (subscription) {
           _subscription = subscription;
         },
       );
 
       // Apply log level before native bootstrap so early sync logs respect it.
-      AirsignalDebug.instance.nativeForwarder = (level) {
+      AirsignalSdkLog.bindNative = (level) {
         unawaited(_platform.setLogLevel(level));
       };
       await _platform.setLogLevel(AirsignalDebug.instance.logLevel);
@@ -137,7 +136,7 @@ class Airsignal with WidgetsBindingObserver {
       _initialized = true;
       // Open the first session / heartbeat without waiting for the first upsert.
       unawaited(_platform.appResumed());
-      AirsignalDebug.instance.initialized('initialized appId=$trimmedAppId');
+      AirsignalSdkLog.initialized('initialized appId=$trimmedAppId');
       completer.complete();
     } catch (e, st) {
       _initCompleter = null;
@@ -173,7 +172,7 @@ class Airsignal with WidgetsBindingObserver {
       throw ArgumentError.value(externalId, 'externalId', 'must be non-empty');
     }
     await _platform.login(trimmed);
-    _user.setCachedExternalId(trimmed);
+    _user._setCachedExternalId(trimmed);
     _subscription = await _platform.getPushSubscription();
   }
 
@@ -183,7 +182,7 @@ class Airsignal with WidgetsBindingObserver {
   static Future<void> logout() async {
     _ensureInitialized();
     await _platform.logout();
-    _user.setCachedExternalId(null);
+    _user._setCachedExternalId(null);
     _subscription = await _platform.getPushSubscription();
   }
 
@@ -204,9 +203,9 @@ class Airsignal with WidgetsBindingObserver {
     _initCompleter = null;
     _appId = null;
     _subscription = const AirsignalPushSubscription();
-    _user.clearCache();
-    _notifications.clearListeners();
-    AirsignalDebug.instance.nativeForwarder = null;
+    _user._clearCache();
+    _notifications._clearListeners();
+    AirsignalSdkLog.bindNative = null;
     AirsignalDebug.instance.logLevel = AirsignalLogLevel.warn;
     if (platform != null) {
       _platform = platform;
