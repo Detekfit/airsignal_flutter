@@ -13,7 +13,10 @@ const double brandControlHeight = 48;
 
 void applyBrandSystemUi() {
   SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark),
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ),
   );
 }
 
@@ -26,8 +29,14 @@ ButtonStyle _compactFilled() {
     padding: const EdgeInsets.symmetric(horizontal: 12),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     visualDensity: VisualDensity.compact,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(brandRadius)),
-    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.1),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(brandRadius),
+    ),
+    textStyle: const TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      height: 1.1,
+    ),
   );
 }
 
@@ -40,8 +49,14 @@ ButtonStyle _compactOutlined() {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     visualDensity: VisualDensity.compact,
     side: const BorderSide(color: brandBorder),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(brandRadius)),
-    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.1),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(brandRadius),
+    ),
+    textStyle: const TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.1,
+    ),
   );
 }
 
@@ -65,7 +80,11 @@ ThemeData buildBrandTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(color: brandInk, fontSize: 16, fontWeight: FontWeight.w600),
+      titleTextStyle: TextStyle(
+        color: brandInk,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
@@ -98,7 +117,12 @@ class AirsignalExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(title: 'Airsignal', debugShowCheckedModeBanner: false, theme: buildBrandTheme(), home: home);
+    return MaterialApp(
+      title: 'Airsignal',
+      debugShowCheckedModeBanner: false,
+      theme: buildBrandTheme(),
+      home: home,
+    );
   }
 }
 
@@ -117,7 +141,12 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.asset('assets/logo.png', width: 18, height: 18, fit: BoxFit.cover),
+            child: Image.asset(
+              'assets/logo.png',
+              width: 18,
+              height: 18,
+              fit: BoxFit.cover,
+            ),
           ),
           const SizedBox(width: 8),
           const Text('Airsignal'),
@@ -128,7 +157,13 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 class StatusCard extends StatelessWidget {
-  const StatusCard({super.key, required this.appId, required this.subscriberId, required this.optedIn, required this.statusMessage});
+  const StatusCard({
+    super.key,
+    required this.appId,
+    required this.subscriberId,
+    required this.optedIn,
+    required this.statusMessage,
+  });
 
   final String appId;
   final String subscriberId;
@@ -153,12 +188,18 @@ class StatusCard extends StatelessWidget {
               Container(
                 width: 6,
                 height: 6,
-                decoration: const BoxDecoration(color: brandGreen, shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                  color: brandGreen,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 6),
               Text(
                 'Status',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: brandInk, fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: brandInk,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -167,7 +208,12 @@ class StatusCard extends StatelessWidget {
           InfoRow(label: 'subscriberId', value: subscriberId),
           InfoRow(label: 'optedIn', value: optedIn.toString()),
           const SizedBox(height: 8),
-          Text(statusMessage, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: brandMuted, height: 1.35)),
+          Text(
+            statusMessage,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: brandMuted, height: 1.35),
+          ),
         ],
       ),
     );
@@ -195,7 +241,10 @@ class SectionCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600, color: brandInk),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: brandInk,
+            ),
           ),
           const SizedBox(height: 10),
           child,
@@ -222,13 +271,21 @@ class InfoRow extends StatelessWidget {
             width: 96,
             child: Text(
               label,
-              style: const TextStyle(color: brandMuted, fontSize: 12, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                color: brandMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
           Expanded(
             child: SelectableText(
               value,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: brandInk),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: brandInk,
+              ),
             ),
           ),
         ],
@@ -246,14 +303,21 @@ class CompactButtonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: children[i])],
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: children[i]),
+        ],
       ],
     );
   }
 }
 
 class NotificationDataSheet extends StatelessWidget {
-  const NotificationDataSheet({super.key, required this.notification, required this.scrollController});
+  const NotificationDataSheet({
+    super.key,
+    required this.notification,
+    required this.scrollController,
+  });
 
   final AirsignalNotification notification;
   final ScrollController scrollController;
@@ -268,7 +332,8 @@ class NotificationDataSheet extends StatelessWidget {
       MapEntry('actionId', notification.actionId ?? '—'),
     ];
 
-    final additional = notification.additionalData.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final additional = notification.additionalData.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
 
     return ListView(
       controller: scrollController,
@@ -276,20 +341,34 @@ class NotificationDataSheet extends StatelessWidget {
       children: [
         Text(
           'Notification',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: brandInk),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: brandInk,
+          ),
         ),
         const SizedBox(height: 12),
         KeyValueTable(rows: rows),
         const SizedBox(height: 16),
         Text(
           'Additional data',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600, color: brandInk),
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: brandInk,
+          ),
         ),
         const SizedBox(height: 8),
         if (additional.isEmpty)
-          const Text('No additional data', style: TextStyle(color: brandMuted, fontSize: 13))
+          const Text(
+            'No additional data',
+            style: TextStyle(color: brandMuted, fontSize: 13),
+          )
         else
-          KeyValueTable(rows: [for (final entry in additional) MapEntry(entry.key, entry.value?.toString() ?? '—')]),
+          KeyValueTable(
+            rows: [
+              for (final entry in additional)
+                MapEntry(entry.key, entry.value?.toString() ?? '—'),
+            ],
+          ),
       ],
     );
   }
@@ -309,14 +388,17 @@ class KeyValueTable extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Table(
-        border: TableBorder.symmetric(inside: const BorderSide(color: brandBorder)),
+        border: TableBorder.symmetric(
+          inside: const BorderSide(color: brandBorder),
+        ),
         columnWidths: const {0: FlexColumnWidth(1.1), 1: FlexColumnWidth(2)},
         children: [
           TableRow(
             decoration: const BoxDecoration(color: Color(0xFFF3F4F6)),
             children: [cell('key', bold: true), cell('value', bold: true)],
           ),
-          for (final row in rows) TableRow(children: [cell(row.key), cell(row.value)]),
+          for (final row in rows)
+            TableRow(children: [cell(row.key), cell(row.value)]),
         ],
       ),
     );
@@ -327,19 +409,28 @@ class KeyValueTable extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: SelectableText(
         text,
-        style: TextStyle(fontSize: 12, fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: bold ? brandMuted : brandInk),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
+          color: bold ? brandMuted : brandInk,
+        ),
       ),
     );
   }
 }
 
-void showNotificationSheet(BuildContext context, AirsignalNotification notification) {
+void showNotificationSheet(
+  BuildContext context,
+  AirsignalNotification notification,
+) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: brandSurface,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+    ),
     builder: (context) {
       return DraggableScrollableSheet(
         expand: false,
@@ -347,7 +438,10 @@ void showNotificationSheet(BuildContext context, AirsignalNotification notificat
         minChildSize: 0.32,
         maxChildSize: 0.9,
         builder: (context, scrollController) {
-          return NotificationDataSheet(notification: notification, scrollController: scrollController);
+          return NotificationDataSheet(
+            notification: notification,
+            scrollController: scrollController,
+          );
         },
       );
     },
