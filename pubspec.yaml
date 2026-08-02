@@ -7,7 +7,7 @@ version: 0.5.0
 homepage: https://github.com/Detekfit/airsignal_flutter
 repository: https://github.com/Detekfit/airsignal_flutter
 issue_tracker: https://github.com/Detekfit/airsignal_flutter/issues
-documentation: https://github.com/Detekfit/airsignal_flutter#readme
+documentation: https://airsignal.dev/docs/sdks/flutter
 
 topics:
   - push-notifications
@@ -16,7 +16,7 @@ topics:
 
 environment:
   sdk: ^3.12.0
-  flutter: '>=3.44.0'
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
