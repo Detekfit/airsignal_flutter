@@ -77,7 +77,7 @@ Ship-critical native units stay tracked: messaging service, push bootstrap, open
 ## 6. Behavior expectations (Android)
 
 - Cold start: rehydrate app id + origin from storage before Dart `initialize`.
-- Clicks: one-time tokens; single emit path; cold-start = `result.success` then later `flushPendingClick` (never same turn).
+- Clicks: one-time tokens; SDK tray → trampoline `PendingIntent` → engage then URL XOR app; cold-start = `result.success` then later `flushPendingClick` (never same turn). Cleanest open needs data-only Android sends (no FCM `notification` block).
 - Init gate: push config fetch; collect-auth codes fail init; later 5xx soft-warn.
 - HTTPS only for images / `launchUrl`.
 - Foreground tray: `showNotificationOnForeground` (default true) + lifecycle; honor `preventDefault`.
@@ -92,7 +92,7 @@ Ship-critical native units stay tracked: messaging service, push bootstrap, open
 
 - [ ] No `nsk_…` in tree / examples
 - [ ] Only public `appId` for collect auth
-- [ ] `.env` gitignored; placeholders in `.env.example`
+- [ ] No secrets in tree; example uses a public demo `appId` only (never `nsk_…`)
 - [ ] Click intents need one-time tokens
 - [ ] Image / launchUrl = `https` only
 - [ ] Modified MIT + service-use condition preserved

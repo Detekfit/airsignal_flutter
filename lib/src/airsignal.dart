@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import 'debug.dart';
 import 'errors.dart';
-import 'models/notification_event.dart';
 import 'models/push_subscription.dart';
 import 'notifications.dart';
 import 'platform/airsignal_platform.dart';
@@ -130,18 +129,6 @@ class Airsignal with WidgetsBindingObserver {
         _subscription = await _platform.getPushSubscription();
       } catch (_) {
         // Best-effort; native may still be warming up.
-      }
-
-      // Cold-start: deliver notification that opened the app (before listeners).
-      try {
-        final launch = await _platform.getLaunchNotification();
-        if (launch != null) {
-          _notifications.dispatchClick(
-            AirsignalClickEvent(notification: launch),
-          );
-        }
-      } catch (_) {
-        // Best-effort.
       }
 
       _appId = trimmedAppId;

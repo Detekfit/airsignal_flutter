@@ -4,19 +4,9 @@ import android.content.Context
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * One-time click tokens issued when a tray notification is posted.
- *
- * The non-exported [AirsignalNotificationOpenReceiver] forwards the token to the
- * launcher activity. [AirsignalFlutterPlugin] only emits a click after consuming
- * a valid token — forged launcher intents without a real token are ignored.
- *
- * Tokens are kept in memory and mirrored to prefs so they survive process death
- * between post and tap.
- */
 internal object AirsignalClickTokens {
     private const val PREFS = "airsignal_flutter_click_tokens"
-    private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000 // 7 days
+    private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     private val memory = ConcurrentHashMap.newKeySet<String>()
 
     fun issue(context: Context): String {
@@ -31,7 +21,6 @@ internal object AirsignalClickTokens {
         return token
     }
 
-    /** Returns true once; subsequent calls for the same token return false. */
     fun consume(context: Context, token: String?): Boolean {
         if (token.isNullOrBlank()) {
             return false

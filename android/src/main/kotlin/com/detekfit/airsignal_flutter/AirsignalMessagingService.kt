@@ -72,18 +72,12 @@ class AirsignalMessagingService : FirebaseMessagingService() {
                     preventDefault -> false
                     else -> showFg
                 }
-            sdk.log(
-                "verbose",
-                "onMessageReceived showTray=$shouldShowTray inFg=$inFg showFgFlag=$showFg " +
-                    "plugin=${plugin != null} preventDefault=$preventDefault",
-            )
             if (shouldShowTray) {
                 showLocalNotification(payload)
             }
         }
 
         if (plugin != null && inFg) {
-            // Await Dart preventDefault before posting a foreground tray.
             plugin.emitForeground(payload) { prevented ->
                 showTrayIfNeeded(prevented)
             }
@@ -115,7 +109,11 @@ class AirsignalMessagingService : FirebaseMessagingService() {
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setDefaults(
+                    NotificationCompat.DEFAULT_SOUND or
+                        NotificationCompat.DEFAULT_VIBRATE or
+                        NotificationCompat.DEFAULT_LIGHTS,
+                )
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         addActionButtons(builder, payload, notificationId)
@@ -125,20 +123,14 @@ class AirsignalMessagingService : FirebaseMessagingService() {
         fun post() {
             try {
                 if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-                    sdk.log("warn", "notifications disabled at OS level — cannot show tray")
+                    sdk.log("warn", "notifications disabled")
                     return
                 }
                 NotificationManagerCompat.from(this).notify(notificationId, builder.build())
-                sdk.log("verbose", "tray posted id=$notificationId")
-            } catch (e: SecurityException) {
-                sdk.log(
-                    "warn",
-                    "tray SecurityException: ${AirsignalLogSanitizer.describeFailure(e)}",
-                )
             } catch (e: Exception) {
                 sdk.log(
                     "warn",
-                    "tray failed: ${AirsignalLogSanitizer.describeFailure(e)}",
+                    "couldn't show notification: ${AirsignalLogSanitizer.describeFailure(e)}",
                 )
             }
         }
@@ -190,11 +182,9 @@ class AirsignalMessagingService : FirebaseMessagingService() {
     ): PendingIntent {
         val clickToken = AirsignalClickTokens.issue(this)
         val intent =
-            Intent(this, AirsignalNotificationOpenReceiver::class.java).apply {
+            newTrampolineIntent(requestCode).apply {
                 action = ACTION_NOTIFICATION_OPEN
-                putExtra(AirsignalFlutterPlugin.EXTRA_AIRSIGNAL_CLICK, true)
                 putExtra(AirsignalFlutterPlugin.EXTRA_CLICK_TOKEN, clickToken)
-                putExtra(AirsignalFlutterPlugin.EXTRA_NOTIFICATION_ID, requestCode)
                 putExtra("title", title)
                 putExtra("body", body)
                 if (!launchUrl.isNullOrBlank()) {
@@ -203,12 +193,23 @@ class AirsignalMessagingService : FirebaseMessagingService() {
                 putExtrasFromPayload(this, payload)
             }
 
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getActivity(
             this,
             requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    /** Base intent for the invisible click trampoline; one instance at a time. */
+    private fun newTrampolineIntent(notificationId: Int): Intent {
+        return Intent(this, AirsignalNotificationOpenActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP,
+            )
+            putExtra(AirsignalFlutterPlugin.EXTRA_AIRSIGNAL_CLICK, true)
+            putExtra(AirsignalFlutterPlugin.EXTRA_NOTIFICATION_ID, notificationId)
+        }
     }
 
     private fun addActionButtons(
@@ -227,17 +228,16 @@ class AirsignalMessagingService : FirebaseMessagingService() {
 
                 val clickToken = AirsignalClickTokens.issue(this)
                 val actionIntent =
-                    Intent(this, AirsignalNotificationOpenReceiver::class.java).apply {
-                        action = ACTION_NOTIFICATION_OPEN
-                        putExtra(AirsignalFlutterPlugin.EXTRA_AIRSIGNAL_CLICK, true)
+                    newTrampolineIntent(baseId).apply {
+                        // Distinct action keeps each button's extras from replacing the others.
+                        action = "$ACTION_NOTIFICATION_OPEN.$i"
                         putExtra(AirsignalFlutterPlugin.EXTRA_CLICK_TOKEN, clickToken)
-                        putExtra(AirsignalFlutterPlugin.EXTRA_NOTIFICATION_ID, baseId)
                         putExtra("actionId", id)
                         putExtrasFromPayload(this, payload)
                     }
 
                 val pending =
-                    PendingIntent.getBroadcast(
+                    PendingIntent.getActivity(
                         this,
                         baseId + i + 1,
                         actionIntent,
@@ -328,18 +328,30 @@ class AirsignalMessagingService : FirebaseMessagingService() {
             return
         }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        // Never delete an existing channel — that resets user notification preferences.
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing != null) {
+            existing.name = "AirSignal Push"
+            existing.description = "AirSignal push notifications"
+            manager.createNotificationChannel(existing)
             return
         }
         val channel =
             NotificationChannel(
                 CHANNEL_ID,
-                "Airsignal",
+                "AirSignal Push",
                 NotificationManager.IMPORTANCE_HIGH,
             )
-        channel.description = "Airsignal push notifications"
+        channel.description = "AirSignal push notifications"
         channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 250, 250, 250)
+        channel.enableLights(true)
+        channel.setSound(
+            android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+            android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
         manager.createNotificationChannel(channel)
     }
 
@@ -379,7 +391,7 @@ class AirsignalMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "airsignal_default"
+        private const val CHANNEL_ID = "airsignal_push"
         private const val ACTION_NOTIFICATION_OPEN =
             "com.detekfit.airsignal_flutter.NOTIFICATION_OPEN"
         private const val MAX_IMAGE_BYTES = 1_500_000

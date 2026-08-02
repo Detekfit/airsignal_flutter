@@ -44,10 +44,7 @@ internal object AirsignalLogSanitizer {
             -> "couldn't reach Airsignal"
             is SocketTimeoutException -> "Airsignal request timed out"
             is SSLException -> "secure connection to Airsignal failed"
-            else -> {
-                val raw = error.message?.takeIf { it.isNotBlank() }
-                if (raw != null) sanitize(raw) else "unexpected error"
-            }
+            else -> "unexpected error"
         }
     }
 }

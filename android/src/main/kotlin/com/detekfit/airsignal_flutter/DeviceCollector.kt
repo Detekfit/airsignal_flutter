@@ -3,11 +3,11 @@ package com.detekfit.airsignal_flutter
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import org.json.JSONObject
 import java.util.Locale
 import java.util.TimeZone
 
-/** Collects device / app metadata for camelCase Airsignal payloads. */
 internal object DeviceCollector {
     fun collect(context: Context, sdkVersion: String): JSONObject {
         val appVer =
@@ -21,7 +21,7 @@ internal object DeviceCollector {
 
         return buildDeviceJson(
             platform = "android",
-            model = Build.MODEL,
+            model = readDeviceName(context).name,
             os = "Android ${Build.VERSION.RELEASE}",
             appVer = appVer,
             sdkVer = sdkVersion,
@@ -30,11 +30,6 @@ internal object DeviceCollector {
         )
     }
 
-    /**
-     * Builds the nested `device` object.
-     * Prefers short wire names (`appVer` / `sdkVer`); dual-writes legacy
-     * `appVersion` / `sdkVersion` during the backend transition.
-     */
     fun buildDeviceJson(
         platform: String,
         model: String,
@@ -55,4 +50,81 @@ internal object DeviceCollector {
             .put("language", language)
             .put("timezone", timezone)
     }
+
+    internal fun readDeviceName(context: Context): ResolvedDeviceName {
+        return resolveDeviceName(
+            globalName = readGlobalDeviceName(context),
+            marketName = readOemMarketName(),
+            modelFallback = Build.MODEL,
+        )
+    }
+
+    internal data class ResolvedDeviceName(
+        val name: String,
+        val source: String,
+    )
+
+    internal fun resolveDeviceName(
+        globalName: String?,
+        marketName: String?,
+        modelFallback: String?,
+    ): ResolvedDeviceName {
+        val model = modelFallback?.trim().orEmpty()
+        val global = globalName?.trim().orEmpty()
+        val market = marketName?.trim().orEmpty()
+
+        if (global.isNotEmpty() && !global.equals(model, ignoreCase = true)) {
+            return ResolvedDeviceName(global, "settings")
+        }
+        if (market.isNotEmpty() && !market.equals(model, ignoreCase = true)) {
+            return ResolvedDeviceName(market, "market")
+        }
+        if (global.isNotEmpty()) {
+            return ResolvedDeviceName(global, "settings")
+        }
+        return ResolvedDeviceName(model.ifEmpty { "unknown" }, "model")
+    }
+
+    private fun readGlobalDeviceName(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+            return null
+        }
+        return try {
+            Settings.Global.getString(
+                context.contentResolver,
+                Settings.Global.DEVICE_NAME,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readOemMarketName(): String? {
+        for (key in OEM_MARKET_NAME_KEYS) {
+            val value = systemProperty(key)
+            if (!value.isNullOrBlank()) {
+                return value
+            }
+        }
+        return null
+    }
+
+    private fun systemProperty(key: String): String? {
+        return try {
+            val clazz = Class.forName("android.os.SystemProperties")
+            val get = clazz.getMethod("get", String::class.java, String::class.java)
+            (get.invoke(null, key, "") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val OEM_MARKET_NAME_KEYS =
+        listOf(
+            "ro.product.marketname",
+            "ro.vendor.oplus.market.name",
+            "ro.product.odm.marketname",
+            "ro.config.marketing_name",
+            "ro.product.vendor.marketname",
+        )
 }

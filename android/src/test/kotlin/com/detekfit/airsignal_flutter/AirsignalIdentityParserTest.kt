@@ -2,7 +2,9 @@ package com.detekfit.airsignal_flutter
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -117,6 +119,118 @@ internal class AirsignalIdentityParserTest {
     }
 }
 
+internal class AirsignalClickDestinationTest {
+    private fun payload(vararg pairs: Pair<String, Any?>): Map<String, Any?> = mapOf(*pairs)
+
+    @Test
+    fun resolve_opensBrowserForHttpsLaunchUrl() {
+        val destination =
+            AirsignalClickDestination.resolve(
+                payload("launchUrl" to "https://example.com/a"),
+                actionId = null,
+            )
+
+        assertEquals(
+            AirsignalClickDestination.Destination.Browser("https://example.com/a"),
+            destination,
+        )
+    }
+
+    @Test
+    fun resolve_promotesBareHostToHttps() {
+        val destination =
+            AirsignalClickDestination.resolve(payload("url" to " example.com "), actionId = null)
+
+        assertEquals(
+            AirsignalClickDestination.Destination.Browser("https://example.com"),
+            destination,
+        )
+    }
+
+    @Test
+    fun resolve_readsLaunchUrlFromNestedData() {
+        val destination =
+            AirsignalClickDestination.resolve(
+                payload("data" to mapOf("launchUrl" to "https://nested.example")),
+                actionId = null,
+            )
+
+        assertEquals(
+            AirsignalClickDestination.Destination.Browser("https://nested.example"),
+            destination,
+        )
+    }
+
+    @Test
+    fun resolve_opensAppForNonHttpsOrMissingUrl() {
+        assertEquals(
+            AirsignalClickDestination.Destination.App,
+            AirsignalClickDestination.resolve(
+                payload("launchUrl" to "http://example.com"),
+                actionId = null,
+            ),
+        )
+        assertEquals(
+            AirsignalClickDestination.Destination.App,
+            AirsignalClickDestination.resolve(
+                payload("launchUrl" to "myapp://deep/link"),
+                actionId = null,
+            ),
+        )
+        assertEquals(
+            AirsignalClickDestination.Destination.App,
+            AirsignalClickDestination.resolve(payload("title" to "hi"), actionId = null),
+        )
+    }
+
+    @Test
+    fun resolve_actionButtonAlwaysOpensApp() {
+        assertEquals(
+            AirsignalClickDestination.Destination.App,
+            AirsignalClickDestination.resolve(
+                payload("launchUrl" to "https://example.com"),
+                actionId = "reply",
+            ),
+        )
+    }
+}
+
+internal class AirsignalPendingClickStoreTest {
+    @Test
+    fun encodeDecode_roundTripsNestedPayload() {
+        val payload =
+            mapOf<String, Any?>(
+                "title" to "Hello",
+                "airsignalNotificationId" to "n-1",
+                "data" to mapOf("orderId" to "42"),
+                "tags" to listOf("a", "b"),
+            )
+
+        val decoded = AirsignalPendingClickStore.decode(
+            AirsignalPendingClickStore.encode(payload),
+        )
+
+        assertEquals("Hello", decoded?.get("title"))
+        assertEquals("n-1", decoded?.get("airsignalNotificationId"))
+        assertEquals(mapOf("orderId" to "42"), decoded?.get("data"))
+        assertEquals(listOf("a", "b"), decoded?.get("tags"))
+    }
+
+    @Test
+    fun isFresh_rejectsExpiredMissingAndFutureStamps() {
+        val now = 1_000_000_000L
+        assertTrue(AirsignalPendingClickStore.isFresh(now, now - 1_000L))
+        assertFalse(
+            AirsignalPendingClickStore.isFresh(
+                now,
+                now - AirsignalPendingClickStore.TTL_MS - 1L,
+            ),
+        )
+        assertFalse(AirsignalPendingClickStore.isFresh(now, 0L))
+        assertFalse(AirsignalPendingClickStore.isFresh(now, now + 5_000L))
+    }
+}
+
 internal class DeviceCollectorTest {
     @Test
     fun buildDeviceJson_prefersShortNamesAndDualWritesLegacy() {
@@ -136,5 +250,49 @@ internal class DeviceCollectorTest {
         assertEquals("1.2.3", json.getString("appVersion"))
         assertEquals("0.4.1", json.getString("sdkVersion"))
         assertEquals("android", json.getString("platform"))
+    }
+
+    @Test
+    fun resolveDeviceName_prefersSettingsWhenDifferentFromModel() {
+        val resolved =
+            DeviceCollector.resolveDeviceName(
+                globalName = "John's phone",
+                marketName = "Xiaomi 11T Pro",
+                modelFallback = "M2101K6P",
+            )
+        assertEquals("John's phone", resolved.name)
+        assertEquals("settings", resolved.source)
+    }
+
+    @Test
+    fun resolveDeviceName_usesMarketNameWhenSettingsEqualsModel() {
+        val resolved =
+            DeviceCollector.resolveDeviceName(
+                globalName = "M2101K6P",
+                marketName = "Xiaomi 11T Pro",
+                modelFallback = "M2101K6P",
+            )
+        assertEquals("Xiaomi 11T Pro", resolved.name)
+        assertEquals("market", resolved.source)
+    }
+
+    @Test
+    fun resolveDeviceName_fallsBackToModelWhenNamesMissing() {
+        assertEquals(
+            "M2101K6P",
+            DeviceCollector.resolveDeviceName(
+                globalName = null,
+                marketName = null,
+                modelFallback = "M2101K6P",
+            ).name,
+        )
+        assertEquals(
+            "unknown",
+            DeviceCollector.resolveDeviceName(
+                globalName = "  ",
+                marketName = null,
+                modelFallback = null,
+            ).name,
+        )
     }
 }

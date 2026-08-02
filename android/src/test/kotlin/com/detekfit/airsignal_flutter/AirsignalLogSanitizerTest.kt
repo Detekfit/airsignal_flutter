@@ -43,4 +43,12 @@ internal class AirsignalLogSanitizerTest {
             )
         assertEquals("request failed (appNotFound)", AirsignalLogSanitizer.describeFailure(ex))
     }
+
+    @Test
+    fun describeFailure_unexpectedIsBranded() {
+        assertEquals(
+            "unexpected error",
+            AirsignalLogSanitizer.describeFailure(RuntimeException("com.vendor.SecretDetail")),
+        )
+    }
 }

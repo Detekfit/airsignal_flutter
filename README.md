@@ -2,22 +2,19 @@
 
 ![Airsignal Flutter](images/airsignal-flutter.png)
 
-Flutter SDK for **Airsignal** push notifications.
-
-Maintained by [Detekfit](https://github.com/Detekfit).
-
-**Android** is supported. **iOS** is not ready yet — do not rely on push there.
+Flutter SDK for **Airsignal** push. **Android** is supported today; **iOS** is not ready yet.
 
 Host apps need **only this package** — Airsignal owns push setup for you.
 
 ## Install
 
-```yaml
-dependencies:
-  airsignal_flutter: ^0.5.0
+```bash
+flutter pub add airsignal_flutter
 ```
 
 ## Quickstart
+
+Register listeners **before** `initialize` so cold-start opens are delivered.
 
 ```dart
 import 'package:flutter/widgets.dart';
@@ -26,7 +23,6 @@ import 'package:airsignal_flutter/airsignal_flutter.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Register listeners before initialize so cold-start opens are delivered.
   Airsignal.notifications.addClickListener((event) {
     // User opened a notification.
   });
@@ -41,33 +37,11 @@ Future<void> main() async {
 }
 ```
 
-On a bad / unknown app id, `initialize` throws `AirsignalCollectAuthException` (`appNotFound`, `invalidAppId`, or `appDisabled`) — switch on `e.code` / `AirsignalErrorCode`, not the message text.
-```dart
-await Airsignal.notifications.requestPermission();
-await Airsignal.login('user_123');
-await Airsignal.user.addTags({'plan': 'pro'});
-await Airsignal.optOut();
-// Leave account (still subscribed unless you also optOut):
-// await Airsignal.logout();
-```
+## Docs & account
 
-### `initialize` options
-
-| Argument | Default | Purpose |
-| -------- | ------- | ------- |
-| `appId` | required | Public app id from the Airsignal dashboard |
-| `showNotificationOnForeground` | `true` | Show a tray banner while the app is open |
-
-Talks only to Airsignal’s hosted API (fixed; not host-configurable). Body-click `https` `launchUrl` values always open in the system browser.
-
-### Foreground tray
-
-| App state | Dart listener | System tray |
-| --------- | ------------- | ----------- |
-| Background / killed | — | Shown |
-| Foreground | `addForegroundWillDisplayListener` | Shown by default (`showNotificationOnForeground: true`) |
-
-Call `event.preventDefault()` **synchronously** in the foreground listener to suppress the tray when it would otherwise show.
+- **Full Flutter SDK guide:** [airsignal.dev/docs/sdks/flutter](https://airsignal.dev/docs/sdks/flutter)
+- **Create a free account / sign in:** [airsignal.dev/auth](https://airsignal.dev/auth)
+- **Product home:** [airsignal.dev](https://airsignal.dev)
 
 ## License
 

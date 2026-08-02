@@ -555,18 +555,6 @@ class AirsignalFlutterPlugin :
         }
 
         val ctx = applicationContext ?: return false
-
-        if (isOurClick) {
-            val token = extras.getString(EXTRA_CLICK_TOKEN)
-            if (!AirsignalClickTokens.consume(ctx, token)) {
-                AirsignalSdk.getInstance(ctx).log(
-                    "warn",
-                    "Ignoring click intent without a valid one-time token",
-                )
-                return false
-            }
-        }
-
         val payload = hashMapOf<String, Any?>()
         for (key in extras.keySet()) {
             if (key == EXTRA_CLICK_CONSUMED ||
@@ -583,7 +571,29 @@ class AirsignalFlutterPlugin :
         intent.putExtra(EXTRA_CLICK_CONSUMED, true)
         activity?.intent = intent
 
-        emitClick(payload)
+        // SDK-owned tray: trampoline already engaged + opened destination; app path only emits Dart.
+        if (isOurClick) {
+            val token = extras.getString(EXTRA_CLICK_TOKEN)
+            if (!AirsignalClickTokens.consume(ctx, token)) {
+                AirsignalSdk.getInstance(ctx).log("warn", "invalid click token")
+                return false
+            }
+            emitClick(payload)
+            return true
+        }
+
+        try {
+            val opened = AirsignalClickProcessor.handle(ctx, payload)
+            if (opened == AirsignalClickProcessor.OpenResult.OpenedBrowser) {
+                dismissHostAfterSystemOpen()
+            }
+        } catch (e: Exception) {
+            AirsignalSdk.getInstance(ctx).log(
+                "warn",
+                "couldn't open notification: ${AirsignalLogSanitizer.describeFailure(e)}",
+            )
+            return false
+        }
         return true
     }
 
@@ -633,42 +643,34 @@ class AirsignalFlutterPlugin :
 
     internal fun emitClick(payload: Map<String, Any?>) {
         val safe = sanitizeMapForChannel(payload)
-        val ctx = applicationContext
-        val actionId =
-            safe["actionId"]?.toString()?.takeIf { it.isNotBlank() }
-                ?: (safe["data"] as? Map<*, *>)?.get("actionId")?.toString()?.takeIf { it.isNotBlank() }
-        if (ctx != null) {
-            val notifyId = AirsignalSdk.extractAirsignalNotificationId(safe)
-            if (!notifyId.isNullOrBlank()) {
-                val sdk = AirsignalSdk.getInstance(ctx)
-                if (!actionId.isNullOrBlank()) {
-                    sdk.trackEngagement(notifyId, "buttonClicked", buttonId = actionId)
-                } else {
-                    sdk.trackEngagement(notifyId, "clicked")
-                }
-            }
-        }
-
         mainHandler.post {
             if (dartReady && this::channel.isInitialized) {
                 channel.invokeMethod("onNotificationClick", safe)
             } else {
                 pendingLaunchPayload = safe
             }
-            if (actionId.isNullOrBlank()) {
-                mainHandler.post { maybeOpenLaunchUrl(safe) }
+        }
+    }
+
+    private fun dismissHostAfterSystemOpen() {
+        val act = activity ?: return
+        try {
+            @Suppress("DEPRECATION")
+            act.overridePendingTransition(0, 0)
+            act.finishAndRemoveTask()
+        } catch (_: Exception) {
+            try {
+                act.finish()
+            } catch (_: Exception) {
             }
         }
     }
 
-    /** Opens http(s) launchUrl after engagement is queued, when enabled. */
-    private fun maybeOpenLaunchUrl(payload: Map<String, Any?>) {
-        val ctx = applicationContext ?: return
-        AirsignalNotificationOpenReceiver.openLaunchUrl(ctx, payload)
-    }
-
     private fun flushPendingClick() {
-        val pending = pendingLaunchPayload ?: return
+        val pending =
+            pendingLaunchPayload
+                ?: applicationContext?.let { AirsignalPendingClickStore.take(it) }
+                ?: return
         pendingLaunchPayload = null
         if (this::channel.isInitialized) {
             channel.invokeMethod("onNotificationClick", sanitizeMapForChannel(pending))
@@ -682,11 +684,24 @@ class AirsignalFlutterPlugin :
         internal const val EXTRA_NOTIFICATION_ID: String = "airsignal_flutter_notification_id"
         private const val EXTRA_CLICK_CONSUMED: String = "airsignal_flutter_click_consumed"
         private const val PERMISSION_REQUEST_CODE: Int = 5131348
-        private const val CHANNEL_ID: String = "airsignal_default"
+        private const val CHANNEL_ID: String = "airsignal_push"
         private const val FOREGROUND_DECISION_TIMEOUT_MS: Long = 2_000L
 
         @Volatile
         internal var instance: AirsignalFlutterPlugin? = null
+
+        /**
+         * Delivers a click whose tap opened the browser instead of the app.
+         * Dart may not be running, so the click is persisted for the next launch.
+         */
+        internal fun deliverDetachedClick(context: Context, payload: Map<String, Any?>) {
+            val plugin = instance
+            if (plugin != null && plugin.dartReady) {
+                plugin.emitClick(payload)
+            } else {
+                AirsignalPendingClickStore.store(context, sanitizeMapForChannel(payload))
+            }
+        }
 
         internal fun isNotificationClickIntent(extras: android.os.Bundle): Boolean {
             if (extras.getBoolean(EXTRA_AIRSIGNAL_CLICK, false)) {
@@ -835,16 +850,23 @@ class AirsignalFlutterPlugin :
             }
             val manager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) {
+            val existing = manager.getNotificationChannel(CHANNEL_ID)
+            if (existing != null) {
+                existing.name = "AirSignal Push"
+                existing.description = "AirSignal push notifications"
+                manager.createNotificationChannel(existing)
                 return
             }
             val channel =
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Airsignal",
+                    "AirSignal Push",
                     NotificationManager.IMPORTANCE_HIGH,
                 )
-            channel.description = "Airsignal push notifications"
+            channel.description = "AirSignal push notifications"
+            channel.enableVibration(true)
+            channel.vibrationPattern = longArrayOf(0, 250, 250, 250)
+            channel.enableLights(true)
             manager.createNotificationChannel(channel)
         }
     }

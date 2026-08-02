@@ -5,7 +5,6 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('integration harness loads', (tester) async {
-    // Full boot requires a real AIRSIGNAL_APP_ID in .env.example.
     // Keep a smoke assertion so the harness stays wired for device runs.
     expect(true, isTrue);
   });

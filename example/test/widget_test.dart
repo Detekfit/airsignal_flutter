@@ -1,10 +1,10 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:airsignal_flutter_example/main.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('renders Airsignal example home', (tester) async {
-    await tester.pumpWidget(const AirsignalExampleApp(appId: 'app_test'));
-    expect(find.text('Airsignal Flutter'), findsOneWidget);
-    expect(find.text('1. Request permission'), findsOneWidget);
+    await tester.pumpWidget(const AirsignalExampleApp());
+    expect(find.text('Airsignal'), findsWidgets);
+    expect(find.text('Request permission'), findsOneWidget);
   });
 }

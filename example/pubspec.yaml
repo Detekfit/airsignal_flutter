@@ -11,11 +11,10 @@ dependencies:
   airsignal_flutter:
     path: ../
   cupertino_icons: ^1.0.8
-  flutter_dotenv: ^5.2.1
-
-dev_dependencies:
   integration_test:
     sdk: flutter
+
+dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
@@ -23,6 +22,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # Prefer `.env` locally; CI copies `.env.example` → `.env` before build.
-    # Only ship the example template as a package asset.
-    - .env.example
+    - assets/logo.png

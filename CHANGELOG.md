@@ -5,175 +5,88 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## [0.5.0] - 2026-08-02
 
 ### Breaking
 
-- **`Airsignal.apiDomain` / `Airsignal.apiBaseUrl` removed.** The collect host is fixed and now private to the SDK; there is no public API to read or configure it.
-- **`Airsignal.user.setExternalId` removed** (no deprecation period). Use `Airsignal.login(externalId)` / `Airsignal.logout()` instead.
+- Removed `Airsignal.apiDomain` / `Airsignal.apiBaseUrl`. The API host is fixed internally and is no longer readable or configurable.
+- Removed `Airsignal.user.setExternalId`. Use `Airsignal.login(externalId)` / `Airsignal.logout()` instead.
 
 ### Changed
 
-- **Collect auth header:** `X-AirSignal-App-Id` (replaces `X-Notify-App-Id`) to match the live Airsignal API.
-- **Engagement notification id:** prefer push payload data key `airsignalNotificationId` (dual-read legacy `notifyNotificationId` / `notificationId`).
-- **Branded logs:** host-facing logcat / Dart logs redact the collect host, URLs, and `/v1` paths; network failures say “couldn't reach Airsignal” instead of leaking the API host.
-- **Identity:** `Airsignal.login(externalId)` / `Airsignal.logout()` now throw (never a silent success) when the SDK isn't configured or the request fails; the cached `externalId` only updates after the server confirms.
-- **Delivered = accepted for delivery:** SDK no longer posts `type: "received"`. Dashboard Delivered comes from the server's delivery confirmation; SDK only reports `clicked` / `buttonClicked`.
+- `Airsignal.login` / `Airsignal.logout` now fail loudly on error instead of silently succeeding; the cached identity only updates once the server confirms.
+- More reliable notification engagement tracking.
+- Logs and error messages are fully branded — failures never leak internal API details.
+- Soft operational skips log at verbose only; default warn stays business-minimal.
+- Android device `model` prefers the user-visible device name, then the OEM marketing name when needed, then the hardware model code.
+- README is minimal and points to the hosted Flutter docs and account signup.
 
 ### Fixed
 
-- **Notification Click Callbacks**: Resolved issue where clicking push notifications from background/killed state failed to trigger `Airsignal.notifications.addClickListener`.
-- **Notification ID Parsing**: Prefer `airsignalNotificationId`; still dual-read `notifyNotificationId`, `notificationId`, `id`, and snake_case variants.
-- **Engagement Tracking**: Ensure click engagement events (`POST /v1/notifications/{id}/events`) are posted using `subscriptionId` even if `subscriberId` is pending.
-- **Payload Parsing**: Improved Dart `AirsignalNotification.fromMap` to merge root map keys so `event.notification.additionalData` correctly delivers all custom send data.
+- Notification click callbacks now fire reliably when the app is opened from a background or killed state.
+- Custom notification data is now delivered correctly to click and foreground listeners.
+- Tapping a notification with a link no longer opens the app before the browser. The link now opens directly, and returning from the browser no longer forces the app into the foreground.
+- Notification taps work on Android 12 and newer, where the system blocks the previous open path.
+- Click engagement and open destination use one native processor (SDK tray → trampoline; system tray → inline). No host→trampoline handoff.
+- Cold-start clicks emit once (native flush only; no Dart double-dispatch race).
+- System-tray host dismiss runs only when the browser actually opened (not after app fallback).
+- Android notifications request vibration permission and default sound + vibration together.
+- Android posts to a vibrate-capable channel (`Airsignal Push`) so devices that already had an older channel still get vibration.
 
 ## [0.4.1] - 2026-07-28
 
 ### Changed
 
-- `POST /v1/subscriptions` for push-channel attach (**no** `/devices` fallback)
-- Outbound token dual-send: preferred `pushToken` + short `token` (no legacy raw token field)
-- Nested `device` prefers `appVer` / `sdkVer` (dual-writes legacy `appVersion` / `sdkVersion`)
-- Upsert response parsing: `subscriber.channels`, `subscriptions[]`, compat `device` / `devices`
-- Persist optional email-channel `subscriptionId` privately (still not exposed on MethodChannel)
-- `showNotificationOnForeground` default is now **`true`**
-- Body-click `https` `launchUrl` always opens in the browser (not host-configurable)
-- Soft-handle `409` / `pushTokenInUse` on subscription attach (refresh token + retry; never fails initialize)
-- Cold-start click: complete `initialize` MethodChannel result before flushing pending `onNotificationClick`
-- Session end sends push `subscriptionId` + clamped `durationSeconds` (removed legacy `usageSeconds` field); flush end on detach/kill; session prefs use `commit()`; fix retroactive session termination on app resume when timer was suspended in background.
+- More reliable push subscription syncing.
+- Foreground tray notifications are shown by default.
+- Notification body taps always open links in the browser.
 
 ### Removed
 
-- Public `openLaunchUrlAutomatically` initialize argument
+- The `openLaunchUrlAutomatically` initialize option (link opening is no longer configurable).
 
 ### Added
 
-- Android unit tests for identity parser + device JSON field builders
-- Typed collect-auth errors: `AirsignalErrorCode` / `AirsignalCollectAuthException` (`invalidAppId`, `appNotFound`, `appDisabled`)
-- `initialize` fails when `GET /v1/config/push` returns collect-auth errors (no silent success)
+- Typed initialize errors so invalid or disabled apps fail clearly instead of silently.
 
 ## [0.4.0] - 2026-07-28
 
 ### Added
 
-- `openLaunchUrlAutomatically` initialize flag (default `true`)
-- Android: await Dart `preventDefault` before posting a foreground tray
-- Android: `ProcessLifecycleOwner` foreground detection for tray gating
-- Android: `fallbackToSettings` opens app notification settings when appropriate
-- Android unit tests for payload sanitization helpers
-- CI Android unit-test job
-
-### Fixed
-
-- Warm notification taps no longer double-fire click / CTR / launchUrl (single activity delivery path)
-- Click intents require a one-time token issued when the tray notification is posted
-- Host app with a conflicting default push project is detected and refused (no silent wrong-project token)
-- `preventDefault` decision timeout raised to 2s
-- Action-button taps dismiss the tray notification
-- Image / launchUrl open restricted to `https`
-- API error logs no longer embed response bodies or bypass log-level routing
-- iOS `initialize` returns `unimplemented` (Android-only honesty)
-- Example cleartext traffic flag removed; CI writes `local.properties`; Gradle wrapper tracked
-- Background push: rehydrate `appId` / `apiBaseUrl` from storage so token sync and engagement work without Dart `initialize`
-- Warm notification taps always bring the host activity to the foreground
-- Tags/aliases MethodChannel errors with `not_registered` instead of silent success
-- Concurrent `syncSubscription` queues a follow-up resync instead of dropping updates
-- Session end is delayed until the 30s grace window expires (no unpaired end/start)
-- Notification channel is never deleted/recreated (preserves user preferences)
-- Host apps can override the status-bar icon via `notification_icon` / `ic_notification`
-- Bounded HTTPS image download with size limits and timeouts
-- Native logs respect configured log level
+- `showNotificationOnForeground` option with a `preventDefault` hook to control foreground notifications.
 
 ### Changed
 
-- Version **0.4.0** — Android-first; iOS documented as a stub until native iOS push delivery ships
-- `Airsignal.initialize` takes `appId` only for the API — always uses the fixed Airsignal hosted endpoint (no custom `apiDomain`)
-- Collect wire: `GET /v1/config/push`; request bodies use `pushToken`
-- License: **Modified MIT** (Airsignal service-use condition; see `LICENSE`)
-- Docs describe Airsignal as the hosted push platform (no “self-hosted” wording)
-- iOS mutating MethodChannel calls return `unimplemented` instead of fake success
-- Docs no longer compare to third-party push SDKs by name
-- Example loads only `.env.example` as a Flutter asset
-- Align podspec / User-Agent version strings with `0.4.0`
+- `initialize` now only requires an `appId`.
+- License updated to Modified MIT.
+
+### Fixed
+
+- Notification clicks no longer double-fire and always bring the app to the foreground.
+- Image loading and link opening restricted to secure connections.
+- Numerous stability and reliability improvements.
 
 ### Removed
 
-- Public `apiDomain` initialize argument
-- Legacy `ios/notify_flutter` package leftover from the Notify rebrand
+- The `apiDomain` initialize option (the API host is fixed).
 
-## [0.3.4] - 2026-07-28
-
-### Changed
-
-- Updates the minimum supported SDK version to Flutter 3.44 / Dart 3.12
-- Migrates Android plugin to built-in Kotlin (no longer applies Kotlin Gradle Plugin)
-
-## [0.3.3] - 2026-07-28
+## [0.3.x] - 2026-07-28
 
 ### Changed
 
-- `Airsignal.initialize(appId:)` — `apiDomain` is **optional**; defaults to the Airsignal hosted endpoint
-- Removed required `apiBaseUrl` from the public initialize API
-
-## [0.3.2] - 2026-07-28
-
-### Changed
-
-- Single API path per concern (no top-level duplicates of `Airsignal.user`):
-  - Identity: only `Airsignal.user.setExternalId`
-  - Push soft-unsub: only `Airsignal.optOut` / `Airsignal.optIn` (removed `logout`)
-  - Tags: only `addTags(Map|List)` (removed `addTag`)
-  - Aliases: only `addAliases(Map)` (removed `addAlias(key:, value:)`)
-
-## [0.3.1] - 2026-07-28
-
-### Fixed
-
-- Example app no longer lists gitignored `.env` under `flutter: assets` (CI `asset_does_not_exist`)
-
-### Changed
-
-- Identity API: only `Airsignal.user.setExternalId(id)` (replaces `login(externalId)`)
-
-## [0.3.0] - 2026-07-28
-
-### Changed
-
-- **Rebrand** package and public Dart API: `notify_flutter` / `Notify` → `airsignal_flutter` / `Airsignal`
-- Class prefixes `Notify*` → `Airsignal*` (`AirsignalUser`, `AirsignalNotification`, …)
-- Docs, logs, example app, and native package ids updated to Airsignal
-
-### Unchanged (wire protocol)
-
-- Collect header still `X-Notify-App-Id`
-- REST key prefix still `nsk_...` (server/send only — never in the app)
-- Paths still `/v1/...`; JSON still camelCase including `notifyNotificationId`
+- Consolidated the public API into a single, consistent surface for identity, tags, and aliases.
+- Simplified `initialize` to require only an `appId`.
+- Rebranded the package and public API to Airsignal.
+- Raised the minimum supported Flutter/Dart versions.
 
 ## [0.2.0] - 2026-07-28
 
-### Changed
-
-- Collect contract aligned with Airsignal docs / OpenAPI: `pushEnabled` (not `subscribed`), dedicated tags/aliases, sessions, engagement events
-- Soft unsubscribe uses `?pushOnly=true` for push opt-out / logout (email channel unchanged)
-- Upsert always resends public `subscriberId` + SDK-internal `subscriptionId` (device UUID hidden from host apps)
-
 ### Added
 
-- `Airsignal.user.addTag(key:, value:)` / `addTags({...}|[...])` / `removeTags`
-- `Airsignal.user.addAlias(key:, value:)` / `addAliases({...})` / `removeAlias(key)`
-- `Airsignal.user.setPhone`, `Airsignal.user.subscriberId`
-- Session start/end on app resume/pause; heartbeat includes `pushEnabled` + locale/timezone
-- Notification engagement: `received` / `clicked` / `buttonClicked` via `POST /v1/notifications/{notifyNotificationId}/events`
+- Tags, aliases, session tracking, and notification engagement reporting.
 
 ## [0.1.0] - 2026-07-28
 
 ### Added
 
-- Thin Dart MethodChannel facade; native owns push delivery, Airsignal `/v1` HTTP, persistence, heartbeats
-- Dart pubspec depends only on `flutter` (MethodChannel facade; no third-party Dart deps)
-- `Airsignal.initialize(appId:, apiBaseUrl:)` — both required; forwarded to native
-- `Airsignal.login` / `logout`, `Airsignal.user.setEmail` / `setName`
-- `Airsignal.notifications.requestPermission`, click + foreground will-display listeners
-- Native push delivery configured programmatically from server-provided push config
+- Initial release: thin Flutter facade with native Android push delivery.

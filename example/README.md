@@ -1,23 +1,14 @@
 # Airsignal Flutter Example
 
-## Configure
-
-Edit `example/.env.example` (loaded as a Flutter asset):
-
-```env
-AIRSIGNAL_APP_ID=app_your_id_here
-```
-
-- `appId` is a **public** client id from the Airsignal dashboard.
-- The SDK always talks to Airsignal’s hosted API (fixed; not configurable).
-- **Never** put `nsk_...` REST keys in the example app.
-- Do not commit a real app id; keep the placeholder in git and set your id locally when testing.
-
 ## Run
 
 ```bash
+cd example
+flutter pub get
 flutter run
 ```
+
+The example uses a hardcoded public demo `appId` in `lib/main.dart`. Swap it for your own dashboard app id when needed. Never put `nsk_...` REST keys in the app.
 
 ```dart
 await Airsignal.initialize(appId: 'app_...');
