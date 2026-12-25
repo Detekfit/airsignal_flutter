@@ -95,7 +95,7 @@ class AirsignalFlutterPlugin :
             "initialize" -> {
                 val appId = call.argument<String>("appId")?.trim().orEmpty()
                 val apiBaseUrl = call.argument<String>("apiBaseUrl")?.trim().orEmpty()
-                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.5.0"
+                val sdkVersion = call.argument<String>("sdkVersion") ?: "0.5.1"
                 if (appId.isEmpty() || apiBaseUrl.isEmpty()) {
                     result.error(
                         "invalid_args",
@@ -118,18 +118,6 @@ class AirsignalFlutterPlugin :
                             dartReady = true
                             result.success(null)
                             mainHandler.post { flushPendingClick() }
-                        }
-                    } catch (e: AirsignalHttpException) {
-                        val code = e.code?.takeIf { AirsignalApiErrorParser.isCollectAuthCode(it) }
-                            ?: "initialize_failed"
-                        mainHandler.post {
-                            result.error(
-                                code,
-                                AirsignalLogSanitizer.sanitize(
-                                    e.message ?: AirsignalLogSanitizer.describeFailure(e),
-                                ),
-                                null,
-                            )
                         }
                     } catch (e: Exception) {
                         mainHandler.post {

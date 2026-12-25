@@ -14,7 +14,7 @@ abstract final class AirsignalErrorCode {
   /// App exists but is disabled / inactive (HTTP 401).
   static const String appDisabled = 'appDisabled';
 
-  /// Whether [code] is a collect-auth failure hosts should handle on initialize.
+  /// Whether [code] is a collect-auth failure.
   static bool isCollectAuth(String? code) {
     return code == invalidAppId || code == appNotFound || code == appDisabled;
   }
@@ -78,7 +78,8 @@ class AirsignalPlatformException extends AirsignalException {
 
 /// Collect-auth failure (`invalidAppId` / `appNotFound` / `appDisabled`).
 ///
-/// Thrown from [Airsignal.initialize] when `GET /v1/config/push` rejects the app id.
+/// Raised when a platform call reports that Airsignal rejected the app id.
+/// [Airsignal.initialize] does not wait for that check, so it logs it instead.
 class AirsignalCollectAuthException extends AirsignalPlatformException {
   /// Creates a collect-auth exception. [code] must be an [AirsignalErrorCode] collect-auth value.
   const AirsignalCollectAuthException({

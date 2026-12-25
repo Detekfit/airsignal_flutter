@@ -79,7 +79,8 @@ Ship-critical native units stay tracked: messaging service, push bootstrap, open
 
 - Cold start: rehydrate app id + origin from storage before Dart `initialize`.
 - Clicks: one-time tokens; SDK tray → trampoline `PendingIntent` → engage then URL XOR app; cold-start = `result.success` then later `flushPendingClick` (never same turn). Cleanest open needs data-only Android sends (no FCM `notification` block).
-- Init gate: push config fetch; collect-auth codes fail init; later 5xx soft-warn.
+- Init is local only: `initialize` must never wait for HTTP (hosts await it before `runApp`). Config fetch, collect-auth check and register run in the background; failures are logged.
+- Push config: saved options first, one background refresh per process; network only when nothing usable is saved.
 - HTTPS only for images / `launchUrl`.
 - Foreground tray: `showNotificationOnForeground` (default true) + lifecycle; honor `preventDefault`.
 - Do not delete/recreate the default notification channel.

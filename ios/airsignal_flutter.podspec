@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'airsignal_flutter'
-  s.version          = '0.5.0'
+  s.version          = '0.5.1'
   s.summary          = 'Airsignal Flutter SDK for push notifications.'
   s.description      = <<-DESC
 Flutter SDK for Airsignal push (Android today; iOS stub for a future release).

@@ -36,6 +36,8 @@ internal class AirsignalApiClient(
     private val apiBaseUrl: String,
     private val sdkVersion: String,
     private val maxRetries: Int = 3,
+    private val connectTimeoutMs: Int = 5_000,
+    private val readTimeoutMs: Int = 10_000,
 ) {
     private val v1Base = "$apiBaseUrl/v1"
 
@@ -204,8 +206,8 @@ internal class AirsignalApiClient(
         val url = URL("$v1Base$path")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 15_000
-            readTimeout = 30_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             doInput = true
             doOutput = body != null && method != "GET"
             setRequestProperty("Accept", "application/json")

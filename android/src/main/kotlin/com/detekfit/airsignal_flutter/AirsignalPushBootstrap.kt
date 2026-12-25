@@ -19,6 +19,7 @@ internal object AirsignalPushBootstrap {
      * If a default app already exists for a **different** project/sender, returns false
      * so we do not register a foreign push token against Airsignal.
      */
+    @Synchronized
     fun ensureInitialized(context: Context, options: FirebaseOptions): Boolean {
         val appContext = context.applicationContext
         val existing = FirebaseApp.getApps(appContext)

@@ -79,6 +79,10 @@ class Airsignal with WidgetsBindingObserver {
   ///
   /// Body-click `https` `launchUrl` values always open in the system browser
   /// (not configurable).
+  ///
+  /// Completes after local setup only and never waits for the network, so it is
+  /// safe to await before `runApp`. Push registration continues in the
+  /// background; a rejected app id is reported in the logs, not thrown.
   static Future<void> initialize({
     required String appId,
     bool showNotificationOnForeground = true,

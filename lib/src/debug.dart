@@ -105,4 +105,4 @@ class AirsignalSdkLog {
 }
 
 /// Package version for native User-Agent metadata (not a host product API).
-const String airsignalSdkVersion = '0.5.0';
+const String airsignalSdkVersion = '0.5.1';

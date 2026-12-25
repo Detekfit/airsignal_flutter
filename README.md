@@ -37,6 +37,9 @@ Future<void> main() async {
 }
 ```
 
+`initialize` never waits for the network, so a slow connection cannot delay your
+first screen. Push registration continues in the background.
+
 ## Docs & account
 
 - **Full Flutter SDK guide:** [airsignal.dev/docs/sdks/flutter](https://airsignal.dev/docs/sdks/flutter)

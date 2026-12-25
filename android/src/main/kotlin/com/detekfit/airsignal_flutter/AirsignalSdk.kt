@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.google.firebase.FirebaseOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
@@ -30,6 +31,8 @@ internal class AirsignalSdk private constructor(
     private val storage = AirsignalStorage(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val configExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val configRefreshed = AtomicBoolean(false)
     private val syncing = AtomicBoolean(false)
     private val pendingResync = AtomicBoolean(false)
 
@@ -40,7 +43,7 @@ internal class AirsignalSdk private constructor(
     private var apiBaseUrl: String? = storage.apiBaseUrl
 
     @Volatile
-    private var sdkVersion: String = "0.5.0"
+    private var sdkVersion: String = "0.5.1"
 
     @Volatile
     private var logLevel: String = "warn"
@@ -143,10 +146,9 @@ internal class AirsignalSdk private constructor(
         // Touch subscriptionId so it is generated before first upsert.
         storage.subscriptionId
 
-        // Blocking on the caller's worker thread (plugin already off main).
-        ensurePushBootstrap(rethrowCollectAuth = true)
         sessionLifecycleEnabled = true
 
+        // Hosts await initialize before their first frame: keep every network call in here.
         executor.execute {
             try {
                 fetchTokenAndSync()
@@ -770,37 +772,49 @@ internal class AirsignalSdk private constructor(
         }
     }
 
-    private fun ensurePushBootstrap(rethrowCollectAuth: Boolean = false): Boolean {
-        val client = apiOrNull()
-        if (client != null) {
-            try {
-                val json = client.fetchPushConfig()
-                val options = AirsignalPushBootstrap.optionsFromJson(json)
-                if (options != null) {
-                    cachePushClientOptions(json)
-                    return AirsignalPushBootstrap.ensureInitialized(context, options)
-                }
-                log("error", "Incomplete push client config from Airsignal")
-            } catch (e: AirsignalHttpException) {
-                if (e.isCollectAuthFailure) {
-                    log("error", "Collect auth failed: ${e.code}")
-                    if (rethrowCollectAuth) {
-                        throw e
-                    }
-                    return false
-                }
-                logFailure("verbose", "Push setup failed", e)
-            } catch (e: Exception) {
-                logFailure("verbose", "Push setup failed", e)
+    private fun ensurePushBootstrap(): Boolean {
+        val cached = storage.readPushClientOptions()
+        if (cached != null && AirsignalPushBootstrap.ensureInitialized(context, cached)) {
+            refreshPushConfigOnce()
+            return true
+        }
+        val fetched = fetchPushClientOptions() ?: return false
+        return AirsignalPushBootstrap.ensureInitialized(context, fetched)
+    }
+
+    /** Updates the saved options for the next launch; the running push app keeps its own. */
+    private fun refreshPushConfigOnce() {
+        if (!configRefreshed.compareAndSet(false, true)) {
+            return
+        }
+        configExecutor.execute {
+            if (fetchPushClientOptions() == null) {
+                configRefreshed.set(false)
             }
         }
+    }
 
-        val cached = storage.readPushClientOptions()
-        if (cached != null) {
-            log("verbose", "Using cached push client options")
-            return AirsignalPushBootstrap.ensureInitialized(context, cached)
+    private fun fetchPushClientOptions(): FirebaseOptions? {
+        val client = apiOrNull() ?: return null
+        try {
+            val json = client.fetchPushConfig()
+            val options = AirsignalPushBootstrap.optionsFromJson(json)
+            if (options != null) {
+                cachePushClientOptions(json)
+                configRefreshed.set(true)
+                return options
+            }
+            log("error", "Incomplete push client config from Airsignal")
+        } catch (e: AirsignalHttpException) {
+            if (e.isCollectAuthFailure) {
+                log("error", "Collect auth failed: ${e.code}")
+            } else {
+                logFailure("verbose", "Push setup failed", e)
+            }
+        } catch (e: Exception) {
+            logFailure("verbose", "Push setup failed", e)
         }
-        return false
+        return null
     }
 
     private fun cachePushClientOptions(json: JSONObject) {

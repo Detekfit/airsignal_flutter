@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-25
+
+### Changed
+
+- `Airsignal.initialize` no longer reports a rejected app id as an `AirsignalCollectAuthException`. The check now runs in the background and is logged as an error.
+- Push setup starts from the last saved configuration and refreshes it in the background, so returning users register sooner.
+- Requests to Airsignal give up sooner on a slow or unresponsive connection.
+
+### Fixed
+
+- `Airsignal.initialize` no longer waits for the network. Previously an unresponsive connection could keep an app on its splash screen for about 90 seconds.
+
 ## [0.5.0] - 2026-08-02
 
 ### Breaking
