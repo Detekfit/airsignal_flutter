@@ -643,9 +643,7 @@ class AirsignalFlutterPlugin :
     private fun dismissHostAfterSystemOpen() {
         val act = activity ?: return
         try {
-            @Suppress("DEPRECATION")
-            act.overridePendingTransition(0, 0)
-            act.finishAndRemoveTask()
+            act.finishQuietly { finishAndRemoveTask() }
         } catch (_: Exception) {
             try {
                 act.finish()

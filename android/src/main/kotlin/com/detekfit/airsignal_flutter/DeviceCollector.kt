@@ -12,8 +12,16 @@ internal object DeviceCollector {
     fun collect(context: Context, sdkVersion: String): JSONObject {
         val appVer =
             try {
-                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                @Suppress("DEPRECATION")
+                val info =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        context.packageManager.getPackageInfo(
+                            context.packageName,
+                            PackageManager.PackageInfoFlags.of(0),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        context.packageManager.getPackageInfo(context.packageName, 0)
+                    }
                 info.versionName ?: "unknown"
             } catch (_: PackageManager.NameNotFoundException) {
                 "unknown"

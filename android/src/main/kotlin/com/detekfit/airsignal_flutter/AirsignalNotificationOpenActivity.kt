@@ -24,9 +24,7 @@ class AirsignalNotificationOpenActivity : Activity() {
         try {
             handleClick(intent)
         } finally {
-            finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            finishQuietly { finish() }
         }
     }
 
