@@ -1,7 +1,7 @@
 import 'package:airsignal_flutter/airsignal_flutter.dart';
 import 'package:airsignal_flutter_example/branding.dart';
 import 'package:airsignal_flutter_example/example_state.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ExampleHome extends StatefulWidget {
   const ExampleHome({super.key});
